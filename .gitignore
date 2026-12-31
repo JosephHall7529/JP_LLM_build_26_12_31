@@ -5,3 +5,5 @@ __pycache__/
 reverse_gpt.npz
 alice.txt
 alice_gpt.pt
+lab10_*.pt
+practice_runs/

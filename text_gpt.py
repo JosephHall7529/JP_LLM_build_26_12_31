@@ -5,6 +5,7 @@ import hashlib
 import math
 import torch
 from torch import nn
+from block_ops import RMSNorm, SwiGLU, rms, gate
 from torch.nn import functional as F
 
 ROOT = Path(__file__).resolve().parent
@@ -61,17 +62,20 @@ def rotate(x,offset=0):
 
 
 class Block(nn.Module):
-    def __init__(self,width,heads,dropout,rotation=None):
+    def __init__(self,width,heads,dropout,rotation=None,norm=nn.LayerNorm,swiglu=False,gate_fn=gate):
         super().__init__()
         if width % heads:
             raise ValueError('Width must be divisible by head count')
         self.rotation = rotation
         self.heads = heads
-        self.ln1 = nn.LayerNorm(width)
+        self.ln1 = norm(width)
         self.qkv = nn.Linear(width,3*width)
         self.out = nn.Sequential(nn.Linear(width,width),nn.Dropout(dropout))
-        self.ff = nn.Sequential(nn.LayerNorm(width),nn.Linear(width,4*width),
-                                nn.GELU(),nn.Linear(4*width,width),nn.Dropout(dropout))
+        if swiglu:
+            self.ff = nn.Sequential(norm(width),SwiGLU(width,gate_fn),nn.Dropout(dropout))
+        else:
+            self.ff = nn.Sequential(norm(width),nn.Linear(width,4*width),
+                                    nn.GELU(),nn.Linear(4*width,width),nn.Dropout(dropout))
 
     def forward(self,x):
         b,t,d = x.shape
@@ -85,7 +89,8 @@ class Block(nn.Module):
 
 
 class Decoder(nn.Module):
-    def __init__(self,size,context=64,width=64,heads=4,layers=2,dropout=.1,position_mode="absolute",rotation=rotate):
+    def __init__(self,size,context=64,width=64,heads=4,layers=2,dropout=.1,position_mode="absolute",
+                 rotation=rotate,rmsnorm=False,swiglu=False,rms_fn=rms,gate_fn=gate):
         super().__init__()
         self.context = context
         self.token = nn.Embedding(size,width)
@@ -93,8 +98,10 @@ class Decoder(nn.Module):
             raise ValueError('Choose absolute or rope')
         self.position = nn.Embedding(context,width) if position_mode=='absolute' else None
         rotation = rotation if position_mode=='rope' else None
-        self.blocks = nn.Sequential(*(Block(width,heads,dropout,rotation) for _ in range(layers)))
-        self.readout = nn.Sequential(nn.LayerNorm(width),nn.Linear(width,size))
+        norm = (lambda d: RMSNorm(d,rms_fn)) if rmsnorm else nn.LayerNorm
+        self.blocks = nn.Sequential(*(Block(width,heads,dropout,rotation,norm,swiglu,gate_fn)
+                                      for _ in range(layers)))
+        self.readout = nn.Sequential(norm(width),nn.Linear(width,size))
 
     def forward(self,ids):
         x = self.token(ids)

@@ -19,8 +19,17 @@ Run files with the editor's **Run Python File** command. No manual activation is
 After pulling changes, repeat your chosen sync command. A plain sync removes optional packages.
 Use one of text or cuda at a time. For a terminal check, run
 `uv run --locked --extra text python -m unittest` or use the matching extra for your setup.
-The lightweight setup skips the five PyTorch tests. Use `uv add` for new dependencies
+The lightweight setup skips the PyTorch tests. Use `uv add` for new dependencies
 and commit both pyproject.toml and uv.lock.
+
+## Lab 10 · Does a shorter sequence make prediction easier?
+
+Open [index.HTML](index.HTML#tokens) locally. The saved training curves and merge
+rules work offline. For Python, use the same uv text or cuda environment as Labs 07–09.
+
+- Run [compare_tokens.py](compare_tokens.py) to fit a vocabulary and train two fresh GPTs on the Alice split. The first run uses the same book download as Lab 07. It replaces lab10_character.pt, lab10_bpe.pt and token_runs.js, leaving alice_gpt.pt intact.
+- Run [generate_tokens.py](generate_tokens.py) with both Lab 10 checkpoints beside it. Edit PROMPT in VSCodium. A fixed number of tokens gives different lengths of text.
+- Implement [practice_bpe.py](practice_bpe.py). The checks use your learner and the training run writes to practice_runs/. See [the methods](notes.md) and [tests](test_bpe.py).
 
 ## Generate prose (Labs 07–09)
 

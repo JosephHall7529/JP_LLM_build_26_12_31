@@ -1,6 +1,17 @@
 # JP_LLM_build_26_12_31
 
-## Start here · Train the decoder
+## Start here · Generate prose (Labs 07–09)
+
+Use Python 3.10+ and install the extra dependencies with
+`python -m pip install -r requirements-text.txt`. Select that interpreter in VSCodium.
+Older NumPy labs work independently. Open index.HTML locally for saved examples.
+
+- **With weights** — Put alice_gpt.pt beside [generate_text.py](generate_text.py), edit PROMPT and run the file. No corpus download is needed.
+- **From scratch** — Run [text_gpt.py](text_gpt.py). The first run downloads [Project Gutenberg ebook 11](https://www.gutenberg.org/cache/epub/11/pg11.txt) as alice.txt. For offline training save that UTF-8 file here beforehand. Training replaces alice_gpt.pt after 4,000 updates. It contains inference weights, architecture, vocabulary, source digest and validation history. It does not store optimiser state.
+- **Practice** — Replace the sampler in [practice_text.py](practice_text.py). Run it to test the policy and generate from the trained model.
+- **Reproduce** — Run [export_text.py](export_text.py) after training and reload index.HTML. Run [test_text.py](test_text.py) for offline checks. See [notes.md](notes.md) for the split and hyperparameters.
+
+## Train the reversal decoder (Labs 04–06)
 
 Install NumPy in your Python 3.10+ environment with `python -m pip install -r requirements.txt`.
 In VSCodium, run these as Python files. No command-line arguments are needed.

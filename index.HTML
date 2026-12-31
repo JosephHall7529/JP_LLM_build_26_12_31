@@ -4,7 +4,7 @@
 body{font:16px/1.6 system-ui;color:#203040;background:#f5f7fa;margin:auto;max-width:980px;padding:4vw}header{border-bottom:3px solid #0072b2}section,nav{background:white;border:1px solid #dce3e9;border-radius:9px;padding:clamp(14px,3vw,30px);margin:18px 0}nav,aside{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:#005d91;text-underline-offset:3px}h1,h2{line-height:1.15;margin:10px 0}h1{font-size:clamp(32px,5vw,52px)}small,b{color:#006d71}small{font-weight:bold;letter-spacing:2px}select,button{padding:7px;background:white;border:1px solid #adc1d1;border-radius:5px;font:inherit}input{accent-color:#0072b2;vertical-align:middle;width:120px}article{background:#eff6fa;padding:18px;border-radius:8px;margin:15px 0}.bar{display:grid;grid-template-columns:65px 1fr 65px;align-items:center;gap:10px;font-variant-numeric:tabular-nums}.bar div{background:#dde7ee;border-radius:4px;overflow:hidden}i{display:block;height:14px;background:#0072b2}summary,button{cursor:pointer;font-weight:600}details{padding:12px 0;border-top:1px solid #dde7ee}pre{overflow:auto;background:#182e40;color:white;padding:15px}output{font-weight:bold}label{display:block}
 </style>
 <header><small>PERSONAL RESEARCH LABORATORY　 /　 01</small><h1>Building a language model</h1><p>How much of a sentence does a model need to remember?</p></header>
-<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#prose">07–09　Generate text</a><a href="#tokens">10　Tokenisation</a><a href="#papers">　Reading path</a><a href="notes.md">Notebook ↗</a></nav>
+<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#prose">07–09　Generate text</a><a href="#tokens">10　Tokenisation</a><a href="#rope">11　RoPE</a><a href="#sources11">Paper guide</a><a href="#papers">Further reading</a><a href="notes.md">Notebook ↗</a></nav>
 <section id="lab"><small>EXPERIMENT 01　 /　 CONTEXT</small><h2>Coffee is …</h2>
 <p>Train on three copies of “plasma is hot” and one of “coffee is cold”. Predict the next word using only the last word. Then let the model see the subject. Which completion should win?</p>
 <aside><label>Prompt <select id="promptChoice"><option>coffee is</option><option>plasma is</option></select></label>
@@ -245,6 +245,98 @@ labs()
  compare10()
 }
 </script>
+<section id="rope"><small>11　 /　 ROTARY POSITION EMBEDDINGS</small>
+<h2>Can two vectors move without changing their score?</h2>
+<p>Pick a query and an earlier key from the first head of our trained GPT. Shift both by the same number of positions. Before you try it, predict whether the arrows, their dot product or both will change.</p>
+<aside><label>Query m <select id="rq"></select></label><label>Key n <select id="rk"></select></label>
+<label>Channel pair <select id="rp"></select></label></aside>
+<article>
+<label>Shift both <input type="range" min="0" max="29" value="4" id="shift11"> <output id="shiftLabel"></output></label>
+<p id="frequency"></p>
+<svg id="rotation" viewBox="0 0 530 245" role="img" aria-label="Query and key vectors before and after the shared position shift" style="width:100%;max-width:680px;display:block;margin:auto"></svg>
+<p><b style="color:#00679f">Blue · query</b>　<b style="color:#a74418">Orange · key</b>　␣ marks a space.</p>
+<div id="identity"></div><p id="allpairs"></p>
+</article>
+<p>The angle between the two arrows stays fixed. Both rotate through the same extra angle. Change the channel pair to see a different speed. Changing the key also changes its content.</p>
+<details><summary>From the paper to one attention weight</summary>
+<p>In <a href="https://arxiv.org/pdf/2104.09864#page=5">RoFormer, equations 14–16</a>, let q and k denote the projected vectors before rotation. Each 16-dimensional head contains eight planes. For pair j, the rotation is position × 10000<sup>−2j/16</sup> radians, counting from j = 0.</p>
+<p><strong>(Rₘq)ᵀ(Rₙk) = qᵀRₙ₋ₘk</strong></p>
+<p>Add the eight pair contributions, divide by √16 and apply softmax over all visible keys. The shift control renumbers the same visible tokens. Inserting new tokens would change the softmax denominator. The diagram uses layer 1, head 1 of the seed 7 model, with the original 64-token context.</p>
+</details>
+<h3>Does this help our model predict Alice?</h3>
+<p>Validation loss in nats per BPE token. Both models start with identical shared weights and see the same training windows. Lower is better.</p>
+<label>Training updates <select id="rstep"></select></label>
+<div id="loss11"></div>
+<p>Removing the learned position table saves 4,096 parameters. Two runs per method test this setup only. We have not tested contexts longer than 64.</p>
+<p>Try <a href="practice_rope.py">the rotation exercise</a> · <a href="text_gpt.py">decoder</a> · <a href="compare_positions.py">training</a> · <a href="export_positions.py">head extraction</a> · <a href="test_rope.py">tests</a> · <a href="#sources11">paper guide</a></p>
+</section>
+<script src="position_probe.js"></script>
+<script src="position_runs.js"></script>
+<script>
+{
+ const get11=id=>document.getElementById(id)
+ const {q,k,tokens}=positionProbe
+ const query=get11('rq'),key=get11('rk'),pair=get11('rp'),shift=get11('shift11'),step=get11('rstep')
+ tokens.forEach((s,i)=>query.add(new Option(i+' · '+s,i)))
+ query.value='8'
+ for(let i=0;i<8;i++) pair.add(new Option((2*i)+' and '+(2*i+1),i))
+ shift.max=64-tokens.length
+ function keys11(){
+  const old=key.value
+  key.replaceChildren()
+  tokens.slice(0,+query.value+1).forEach((s,i)=>key.add(new Option(i+' · '+s,i)))
+  key.value=Math.min(+query.value,old===''?3:+old)
+ }
+ const freq=j=>10000**(-2*j/16)
+ function rot11(x,j,t){
+  const u=x[2*j],v=x[2*j+1],a=t*freq(j)
+  return [u*Math.cos(a)-v*Math.sin(a),u*Math.sin(a)+v*Math.cos(a)]
+ }
+ const dot11=(x,y)=>x[0]*y[0]+x[1]*y[1]
+ function draw11(){
+  const m=+query.value,n=+key.value,j=+pair.value,s=+shift.value
+  const contribution=(i,l,h)=>dot11(rot11(q[m],l,m+h),rot11(k[i],l,i+h))
+  const scores=k.slice(0,m+1).map((_,i)=>Array.from({length:8},(_,l)=>contribution(i,l,s)).reduce((a,b)=>a+b)/4)
+  const p=1/scores.reduce((a,x)=>a+Math.exp(x-scores[n]),0)
+  const scale=88/Math.max(Math.hypot(...rot11(q[m],j,0)),Math.hypot(...rot11(k[n],j,0)),1e-8)
+  function arrow(x,color){
+   const angle=-Math.atan2(x[1],x[0])*180/Math.PI,len=scale*Math.hypot(...x)
+   return '<g transform="rotate('+angle+')"><path d="M0 0H'+len+'" stroke="'+color+'" stroke-width="3"/><circle cx="'+len+'" r="4" fill="'+color+'"/></g>'
+  }
+  get11('rotation').innerHTML=[0,s].map((h,i)=>'<g transform="translate('+(132+266*i)+' 107)"><circle r="97" fill="white" stroke="#bacedc"/><path d="M-97 0H97 M0 -97V97" stroke="#d4e0ea"/>'+arrow(rot11(q[m],j,m+h),'#00679f')+arrow(rot11(k[n],j,n+h),'#b54a16')+'<text y="126" font-size="16" text-anchor="middle" fill="#203040">m = '+(m+h)+'　n = '+(n+h)+'</text></g>').join('')
+  get11('shiftLabel').textContent='+'+s+' positions · '+(s*freq(j)*180/Math.PI).toFixed(2)+'°'
+  get11('frequency').textContent='One turn every '+(2*Math.PI/freq(j)).toFixed(1)+' positions · context 64 tokens'
+  const relative=dot11(rot11(q[m],j,0),rot11(k[n],j,n-m))
+  get11('identity').textContent='Pair dot product · original '+contribution(n,j,0).toFixed(5)+' · shifted '+contribution(n,j,s).toFixed(5)+' · relative form '+relative.toFixed(5)
+  get11('allpairs').textContent='n − m = '+(n-m)+' · full scaled score '+scores[n].toFixed(4)+' · attention weight '+(p*100).toFixed(2)+'%'
+  return [contribution(n,j,s),relative,scores[n],p]
+ }
+ query.onchange=()=>{keys11();draw11()}
+ key.onchange=pair.onchange=shift.oninput=draw11
+ positionRuns[0].history.forEach(([t],i)=>step.add(new Option(t,i)))
+ step.selectedIndex=positionRuns[0].history.length-1
+ step.onchange=()=>{
+  const max=Math.max(...positionRuns.flatMap(r=>r.history.map(h=>h[1])))
+  get11('loss11').innerHTML=positionRuns.map(r=>{
+   const l=r.history[step.selectedIndex][1]
+   return '<div class="bar" style="grid-template-columns:125px 1fr 54px">'+(r.mode==='rope'?'RoPE':'Absolute')+' · '+r.seed+'<div><i style="width:'+100*l/max+'%;background:'+(r.mode==='rope'?'#008477':'#0072b2')+'"></i></div>'+l.toFixed(3)+'</div>'
+  }).join('')
+ }
+ keys11();draw11();step.onchange()
+}
+</script>
+<section id="sources11"><small>READING GUIDE　 /　 THEORY TO CODE</small>
+<h2>Where does position enter the model?</h2>
+<p>Follow the same attention score through three papers. Each link opens the relevant PDF page. Equation numbers refer to the linked versions.</p>
+<ol>
+<li><strong>Add position to a token.</strong> Vaswani et al. (NeurIPS 2017), <a href="https://arxiv.org/pdf/1706.03762#page=6">§3.5</a>. Their main model uses sinusoids. Our <a href="text_gpt.py">Decoder.forward</a> uses the learned alternative. Find where the position vector enters before the first block. Return to <a href="#decoder">the reversal experiment</a> and remove it.</li>
+<li><strong>Represent the distance.</strong> Shaw, Uszkoreit &amp; Vaswani (NAACL 2018), <a href="https://aclanthology.org/N18-2074.pdf#page=2">equations 3–4</a> and <a href="https://aclanthology.org/N18-2074.pdf#page=3">§3.2</a>. Their learned relative vectors depend on clipped distances. Which offsets become indistinguishable after clipping? This is a conceptual comparison. The lab trains two other methods.</li>
+<li><strong>Rotate projected vectors.</strong> Su et al. (<a href="https://doi.org/10.1016/j.neucom.2023.127063">Neurocomputing 2024</a>), <a href="https://arxiv.org/pdf/2104.09864#page=5">equations 14–16 and figure 1</a>. Match one matrix block to the arrows in <a href="#rope">Lab 11</a>. Find the same two channels in <a href="practice_rope.py">your exercise</a>. Why does the value vector bypass this rotation?</li>
+</ol>
+<details><summary>Earlier labs · embeddings and tokenisation</summary>
+<p><a href="https://www.jmlr.org/papers/volume3/bengio03a/bengio03a.pdf#page=6">Bengio et al., JMLR 2003, figure 1</a> → <a href="embeddings.py">context and predict</a>. Locate the shared lookup table. Our linear readout omits the paper’s hidden tanh layer.</p>
+<p><a href="https://aclanthology.org/P16-1162.pdf#page=3">Sennrich et al., ACL 2016, §3.2</a> → <a href="bpe.py">learn</a>. Their merges respect word boundaries. Our UTF-8 stream permits a space inside a token. Find one in <a href="#tokens">Lab 10</a>.</p></details>
+</section>
 <section id="papers"><small>RESEARCH MAP　 /　 NEXT EXPERIMENTS</small><h2>From words to images</h2><p>Proposed labs. Each paper opens at its source. Use the reading prompts to choose one experiment at a time.</p>
 <div id="reading"></div></section>
 <script>

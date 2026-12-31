@@ -5,7 +5,7 @@ except ImportError:
     torch = None
 
 
-@unittest.skipUnless(torch, 'Install requirements-text.txt for Labs 07–09')
+@unittest.skipUnless(torch, 'Run uv sync --locked --extra text for Labs 07–09')
 class TextTests(unittest.TestCase):
     def test_prefix(self):
         import text_gpt as g

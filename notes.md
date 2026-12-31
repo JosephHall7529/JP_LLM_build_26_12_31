@@ -243,3 +243,65 @@ Both models use the same tokenisation, so this unit is comparable here.
 These are two CPU runs on one book, not a significance test. Changing the
 position mechanism also changes parameter count. No length extrapolation
 or replication of the paper's benchmark scores is claimed.
+
+<a id="lab-12"></a>
+## Lab 12 · Do the effects of RMSNorm and SwiGLU add up?
+
+Try predicting the fourth cell from the other three. Would replacing
+LayerNorm have the same effect with either feed-forward layer?
+
+### Read the mechanism, then trace one token
+
+1. Zhang and Sennrich, [Root Mean Square Layer Normalization, NeurIPS 2019](https://papers.neurips.cc/paper_files/paper/2019/hash/1e8a19426224ca89e83cef47f1e7f53b-Abstract.html).
+   Compare [equations 2–4](https://arxiv.org/pdf/1910.07467#page=3).
+   Add a constant to all channels of one token. The centred values stay
+   fixed, but the root mean square changes. In block_ops.py, rms computes
+   x times the reciprocal square root of mean(x²) + 1e-5, then applies
+   a learned gain. LayerNorm has a learned bias as well. The switch
+   changes both pre-norms in each block and the final output norm.
+2. Shazeer, [GLU Variants Improve Transformer, preprint, equations 5–6](https://arxiv.org/pdf/2002.05202#page=2).
+   In SwiGLU.forward one linear operation produces two projections a and b.
+   Their elementwise product SiLU(a) × b feeds the down projection. SiLU
+   can be negative and can exceed one. Our projections retain biases.
+3. Chowdhery et al., [PaLM, JMLR 2023, p. 7](https://jmlr.org/papers/volume24/22-1144/22-1144.pdf#page=7).
+   Compare their parallel residual path with the sequential path in Block.forward.
+   We keep the latter fixed. The [LLaMA paper, §2.2](https://arxiv.org/pdf/2302.13971#page=3)
+   illustrates the combination of RMSNorm, SwiGLU and RoPE. This experiment
+   isolates two architectural choices in a much smaller decoder.
+
+The browser uses one real residual vector before the first feed-forward
+normalisation at the last token of “alice was ”. Its shift experiment
+sets gain to one and bias to zero. The separate gate experiment uses the
+actual learned gain and selects the smallest, nearest-zero and largest
+gate inputs of the same model. Each control perturbs one intermediate
+quantity locally. Neither control retrains the model.
+
+### Paired factorial design
+
+Use the Lab 11 RoPE control, BPE vocabulary, chapters and training schedule.
+For each seed (7, 17) match shared tensors, dropout seeds and sampled windows.
+The gated matrices are initialised with seed + 2000, shared across both norms.
+A GELU block has two dense weight matrices with hidden width 256. For
+three gated matrices, round 2 × 256 / 3 to 171. The resulting models
+differ by at most 620 parameters. Compute and wall time are not matched.
+
+| Normalisation | FFN | Parameters | Seed 7 | Seed 17 | Mean |
+|---|---|---:|---:|---:|---:|
+| LayerNorm | GELU | 149632 | 2.93643 | 2.94714 | 2.94178 |
+| RMSNorm | GELU | 149312 | 2.93039 | 2.94722 | 2.93881 |
+| LayerNorm | SwiGLU | 149932 | 2.91926 | 2.89732 | 2.90829 |
+| RMSNorm | SwiGLU | 149612 | 2.92706 | 2.92204 | 2.92455 |
+
+Let A, B, C and D denote the four rows in order. All values are validation
+losses in nats per BPE token after 600 updates. Lower is better.
+
+- RMSNorm effect averaged over feed-forward choices = ((B−A)+(D−C))/2.
+- SwiGLU effect averaged over normalisation choices = ((C−A)+(D−B))/2.
+- Interaction = (D−C)−(B−A). Equivalently compare D to B+C−A.
+
+The mean additive prediction is 2.90531. The actual combined loss is
+2.92455. The positive interaction (+0.01924) means the combined gain
+was smaller than the sum of the individual gains. The two interactions
+were +0.01383 and +0.02464. These are descriptive estimates on two seeds
+of one small corpus. A useful follow-up would repeat the comparison across
+more seeds and learning rates with a separate final evaluation corpus.

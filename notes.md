@@ -130,3 +130,46 @@ descending prefix covering mass p. Renormalise and sample. The next step
 sees the last 64 characters including that draw. The same seed controls
 randomness but different draws rapidly lead to different contexts.
 Read [Holtzman et al., §3](https://arxiv.org/abs/1904.09751).
+
+## Lab 10 · Byte-pair encoding and training budgets
+
+How far back can a 64-token model see? Enter prose and a plasma physics
+equation in the token viewer. Move from raw bytes to all 128 merges.
+The slider changes segmentation only. The validation curves represent
+two trained models, one character model and one using the full merge list.
+
+Read [Sennrich et al., §3](https://aclanthology.org/P16-1162/) for pair
+merging. Our base alphabet consists of all 256 UTF-8 byte values. We allow
+merges across spaces. Learn rules on chapters I–X only, with deterministic
+tie breaking. Replay them in order on every new string. A token can span
+words or end inside a character. Generation masks malformed UTF-8 and
+reserves enough remaining draws to finish the last character.
+
+Both runs use the Lab 08 architecture, seeds, optimiser, batch and context.
+Only the embedding and readout sizes change. The 1,200 updates process
+1,228,800 training targets per model, sampled with replacement. This is
+one seed. The two vocabularies change the initialisation sequence, context
+span, parameter count and compute. Equality of updates does not control
+these other variables.
+
+Score exactly the same validation suffix after the first character, forcing
+a token boundary after it. Use the deterministic encoding of that suffix.
+The score is the sum of negative natural log probabilities divided by
+ln(2) times the number of UTF-8 bytes in the suffix (22,862). This measures
+the code length of the chosen encoding. It does not sum probabilities over
+alternative segmentations or include the cost of storing the vocabulary.
+As in Lab 08, context resets at 64-target boundaries in each token stream.
+
+| Reference CPU run | Character | Byte pairs |
+|---|---:|---:|
+| Parameters | 110,255 | 153,728 |
+| Training tokens | 120,765 | 64,406 |
+| Mean bytes per 64 tokens | 66.9 | 125.4 |
+| Validation bits/byte after 600 updates | 2.551 | 2.419 |
+| Validation bits/byte after 1,200 updates | 2.265 | 2.135 |
+
+Compare 600 BPE updates with 1,200 character updates. Using corpus-average
+bytes per token, these cover about 1.20 and 1.28 million target bytes
+respectively. This is an approximate exposure comparison, not a matched
+experiment. The ranking changes. How would you sample identical byte
+spans while preserving the original context length?

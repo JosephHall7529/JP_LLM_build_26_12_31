@@ -45,11 +45,27 @@ def device():
     return 'cpu'
 
 
+def rotate(x,offset=0):
+    """RoFormer §3.2, adjacent pairs in (batch, head, token, channel)."""
+    d = x.size(-1)
+    if d % 2:
+        raise ValueError('Rotary heads require an even width')
+    dtype = torch.float64 if x.dtype == torch.float64 else torch.float32
+    pairs = torch.arange(0,d,2,device=x.device,dtype=dtype)
+    frequency = 10000.0 ** (-pairs/d)
+    positions = torch.arange(x.size(-2),device=x.device,dtype=dtype)+offset
+    angle = positions[:,None]*frequency
+    c,s = angle.cos().to(x.dtype),angle.sin().to(x.dtype)
+    a,b = x[...,0::2],x[...,1::2]
+    return torch.stack((a*c-b*s,a*s+b*c),dim=-1).flatten(-2)
+
+
 class Block(nn.Module):
-    def __init__(self,width,heads,dropout):
+    def __init__(self,width,heads,dropout,rotation=None):
         super().__init__()
         if width % heads:
             raise ValueError('Width must be divisible by head count')
+        self.rotation = rotation
         self.heads = heads
         self.ln1 = nn.LayerNorm(width)
         self.qkv = nn.Linear(width,3*width)
@@ -61,22 +77,29 @@ class Block(nn.Module):
         b,t,d = x.shape
         # Same causal operation as practice_gpt.py, now with automatic gradients.
         q,k,v = self.qkv(self.ln1(x)).reshape(b,t,3,self.heads,d//self.heads).permute(2,0,3,1,4)
+        if self.rotation is not None:
+            q,k = self.rotation(q),self.rotation(k)
         h = F.scaled_dot_product_attention(q,k,v,is_causal=True)
         x = x+self.out(h.transpose(1,2).reshape(b,t,d))
         return x+self.ff(x)
 
 
 class Decoder(nn.Module):
-    def __init__(self,size,context=64,width=64,heads=4,layers=2,dropout=.1):
+    def __init__(self,size,context=64,width=64,heads=4,layers=2,dropout=.1,position_mode="absolute",rotation=rotate):
         super().__init__()
         self.context = context
         self.token = nn.Embedding(size,width)
-        self.position = nn.Embedding(context,width)
-        self.blocks = nn.Sequential(*(Block(width,heads,dropout) for _ in range(layers)))
+        if position_mode not in ('absolute','rope'):
+            raise ValueError('Choose absolute or rope')
+        self.position = nn.Embedding(context,width) if position_mode=='absolute' else None
+        rotation = rotation if position_mode=='rope' else None
+        self.blocks = nn.Sequential(*(Block(width,heads,dropout,rotation) for _ in range(layers)))
         self.readout = nn.Sequential(nn.LayerNorm(width),nn.Linear(width,size))
 
     def forward(self,ids):
-        x = self.token(ids)+self.position(torch.arange(ids.size(1),device=ids.device))
+        x = self.token(ids)
+        if self.position is not None:
+            x = x+self.position(torch.arange(ids.size(1),device=ids.device))
         return self.readout(self.blocks(x))
 
 

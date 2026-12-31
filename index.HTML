@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Language model laboratory</title>
+<style>
+body{font:16px/1.6 system-ui;color:#203040;background:#f5f7fa;margin:auto;max-width:980px;padding:4vw}header{border-bottom:3px solid #0072b2}section,nav{background:white;border:1px solid #dce3e9;border-radius:9px;padding:clamp(14px,3vw,30px);margin:18px 0}nav,aside{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:#005d91;text-underline-offset:3px}h1,h2{line-height:1.15;margin:10px 0}h1{font-size:clamp(32px,5vw,52px)}small,b{color:#006d71}small{font-weight:bold;letter-spacing:2px}select,button{padding:7px;background:white;border:1px solid #adc1d1;border-radius:5px;font:inherit}input{accent-color:#0072b2;vertical-align:middle;width:120px}article{background:#eff6fa;padding:18px;border-radius:8px;margin:15px 0}.bar{display:grid;grid-template-columns:65px 1fr 65px;align-items:center;gap:10px;font-variant-numeric:tabular-nums}.bar div{background:#dde7ee;border-radius:4px;overflow:hidden}i{display:block;height:14px;background:#0072b2}summary,button{cursor:pointer;font-weight:600}details{padding:12px 0;border-top:1px solid #dde7ee}pre{overflow:auto;background:#182e40;color:white;padding:15px}output{font-weight:bold}label{display:block}
+</style>
+<header><small>PERSONAL RESEARCH LABORATORY　 /　 01</small><h1>Building a language model</h1><p>How much of a sentence does a model need to remember?</p></header>
+<nav><a href="#lab">01　Predict</a><a href="#code">02　Implement</a><a href="#papers">03　Reading path</a><a href="notes.md">Notebook ↗</a></nav>
+<section id="lab"><small>EXPERIMENT 01　 /　 CONTEXT</small><h2>Coffee is …</h2>
+<p>Train on three copies of “plasma is hot” and one of “coffee is cold”. Predict the next word using only the last word. Then let the model see the subject. Which completion should win?</p>
+<aside><label>Prompt <select id="promptChoice"><option>coffee is</option><option>plasma is</option></select></label>
+<label>Context <select id="widthChoice"><option value="1">1 word</option><option value="2">2 words</option></select></label>
+<label>Temperature <input type="range" min=".2" max="3" step=".1" value="1" id="temp"> <output id="val"></output></label></aside>
+<article aria-live="polite"><b id="context"></b><div id="bars"></div><p id="loss"></p><button id="sample">Draw a word</button> <output id="draw"></output></article>
+<details><summary>Check the calculation</summary>Each word gets weight (count + 0.1)<sup>1/T</sup>. Divide by the sum of all five weights. At T = 1, the probability of cold after “is” is 1.1/4.5. After “coffee is” it is 1.1/1.5. Lower T sharpens the distribution. The target loss is −ln p(target), in nats. These are familiar training examples, so this cannot establish generalisation.</details></section>
+<section id="code"><small>WORKBENCH　 /　 PYTHON</small><h2>Can gradient descent recover the counts?</h2>
+<p>Open <a href="practice.py">practice.py</a> in VSCodium. Run the file after each edit. The first check is meant to fail until you write the function.</p>
+<ol><li>Count the words that follow a given prefix. Respect sentence boundaries.</li><li>Convert scores into probabilities. Try scores of 1000 and 1001.</li><li>Derive the gradient in <a href="notes.md">notes.md</a>. Update one score per word.</li></ol>
+<details><summary>Reference implementations and experiment</summary>
+<a href="model.py">model.py · fit, predict, loss, generate</a> · <a href="train.py">train.py · softmax, step, train</a> · <a href="test_lab.py">Reference tests</a>
+<p>Run train.py. All five scores start at zero. Compare its final probabilities with the count model at T = 1. The repeated examples contribute to the average gradient in proportion to their frequency, with 0.1 added to each count. Try 10 updates instead of 300. What converges last?</p>
+<pre>p = softmax(z)
+z = [x - rate * (a-b) for x, a, b in zip(z, p, q)]</pre>
+Here q is the smoothed frequency vector. The single-example update replaces q with a one-hot target.</details></section>
+<section id="papers"><small>RESEARCH MAP　 /　 NEXT EXPERIMENTS</small><h2>From words to images</h2><p>Proposed labs. Each paper opens at its source. Use the reading prompts to choose one experiment at a time.</p>
+<div id="reading"></div></section>
+<script>
+const el=id=>document.getElementById(id)
+const words=['coffee','cold','hot','is','plasma']
+function render(){
+ const t=+el('temp').value, prompt=el('promptChoice').value, one=el('widthChoice').value==='1'
+ const coffee=prompt.startsWith('coffee'), target=coffee?1:2
+ const counts=[0,one||coffee?1:0,one||!coffee?3:0,0,0]
+ const w=counts.map(n=>(n+.1)**(1/t)), p=w.map(x=>x/w.reduce((a,b)=>a+b))
+ el('val').textContent=t.toFixed(1)
+ el('context').textContent='Visible context  ·  “'+(one?'is':prompt)+'”'
+ el('bars').innerHTML=words.map((word,i)=>'<div class="bar">'+word+'<div><i style="width:'+100*p[i]+'%;background:'+(i===target?'#008477':'#0072b2')+'"></i></div>'+(100*p[i]).toFixed(1)+'%</div>').join('')
+ el('loss').textContent='Target  ·  '+words[target]+'　 /　 Loss  '+(-Math.log(p[target])).toFixed(3)+' nats'
+ el('draw').textContent=''
+ el('sample').onclick=()=>{let u=Math.random();el('draw').textContent=prompt+' '+words[p.findIndex(x=>(u-=x)<=0)]}
+}
+document.oninput=render;render()
+const path=[
+['02　Tokens and embeddings','Learn a vector per word. Compare a fixed vocabulary with merging frequent character pairs. Read Bengio’s architecture and Sennrich §3.','A Neural Probabilistic Language Model','https://www.jmlr.org/papers/v3/bengio03a.html','Rare words and subword units','https://aclanthology.org/P16-1162/'],
+['03　Causal attention','Start with equation 1 in the Transformer paper. Change a future token and verify that earlier outputs stay fixed. Then stack blocks into a tiny decoder.','Attention Is All You Need','1706.03762','Language Models are Few-Shot Learners','2005.14165'],
+['04　Scaling and memory','Hold compute approximately fixed and trade model width for training tokens. Separately compare tiled and dense attention outputs.','Training Compute-Optimal Large Language Models','2203.15556','FlashAttention','2205.14135'],
+['05　Preferences and reasoning','Score pairs of preferred and rejected completions. Compare the DPO objective with rewards from a verifiable arithmetic task.','Direct Preference Optimization','2305.18290','DeepSeek-R1','2501.12948'],
+['06　Vision and language','A vision model learns representations of images. A vision–language model connects images with text. In ViT Fig. 1 follow a patch into the encoder. A 224 × 224 image yields 196 non-overlapping 16 × 16 patches before special tokens. Halve the patch size and predict the attention matrix size. Then compare matching captions with generating them.','Vision Transformer','2010.11929','CLIP','2103.00020','Visual Instruction Tuning','2304.08485','Qwen2.5-VL technical report','2502.13923'],
+['07　Sparse experts','Inspect the DeepSeek-V3 technical report on routing. Build a toy router and plot how many tokens each expert receives. Separate active parameters from stored parameters.','DeepSeek-V3 technical report','2412.19437']]
+for(const [title,desc,...papers] of path){
+ const d=document.createElement('details')
+ d.innerHTML='<summary>'+title+'</summary><p>'+desc+'</p>'
+ for(let i=0;i<papers.length;i+=2){const a=document.createElement('a'),u=papers[i+1];a.href=u.startsWith('https')?u:'https://arxiv.org/abs/'+u;a.textContent=papers[i]+' ↗';d.append(a,document.createElement('br'))}
+ el('reading').append(d)
+}
+</script></html>

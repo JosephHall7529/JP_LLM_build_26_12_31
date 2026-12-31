@@ -4,7 +4,7 @@
 body{font:16px/1.6 system-ui;color:#203040;background:#f5f7fa;margin:auto;max-width:980px;padding:4vw}header{border-bottom:3px solid #0072b2}section,nav{background:white;border:1px solid #dce3e9;border-radius:9px;padding:clamp(14px,3vw,30px);margin:18px 0}nav,aside{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:#005d91;text-underline-offset:3px}h1,h2{line-height:1.15;margin:10px 0}h1{font-size:clamp(32px,5vw,52px)}small,b{color:#006d71}small{font-weight:bold;letter-spacing:2px}select,button{padding:7px;background:white;border:1px solid #adc1d1;border-radius:5px;font:inherit}input{accent-color:#0072b2;vertical-align:middle;width:120px}article{background:#eff6fa;padding:18px;border-radius:8px;margin:15px 0}.bar{display:grid;grid-template-columns:65px 1fr 65px;align-items:center;gap:10px;font-variant-numeric:tabular-nums}.bar div{background:#dde7ee;border-radius:4px;overflow:hidden}i{display:block;height:14px;background:#0072b2}summary,button{cursor:pointer;font-weight:600}details{padding:12px 0;border-top:1px solid #dde7ee}pre{overflow:auto;background:#182e40;color:white;padding:15px}output{font-weight:bold}label{display:block}
 </style>
 <header><small>PERSONAL RESEARCH LABORATORY　 /　 01</small><h1>Building a language model</h1><p>How much of a sentence does a model need to remember?</p></header>
-<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#prose">07–09　Generate text</a><a href="#papers">　Reading path</a><a href="notes.md">Notebook ↗</a></nav>
+<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#prose">07–09　Generate text</a><a href="#tokens">10　Tokenisation</a><a href="#papers">　Reading path</a><a href="notes.md">Notebook ↗</a></nav>
 <section id="lab"><small>EXPERIMENT 01　 /　 CONTEXT</small><h2>Coffee is …</h2>
 <p>Train on three copies of “plasma is hot” and one of “coffee is cold”. Predict the next word using only the last word. Then let the model see the subject. Which completion should win?</p>
 <aside><label>Prompt <select id="promptChoice"><option>coffee is</option><option>plasma is</option></select></label>
@@ -167,6 +167,82 @@ labs()
  ui('curve').insertAdjacentHTML('beforebegin','<b>Training step · validation perplexity</b>')
  ui('policy').onchange=ui('pref').onchange=displayText
  displayText()
+}
+</script>
+<section id="tokens"><small>10　 /　 BYTE-PAIR ENCODING</small>
+<h2>How much fits in 64 tokens?</h2>
+<p>Try a sentence from the book, then a short piece of physics notation. Which one benefits more from a vocabulary learnt on Alice?</p>
+<label>Text <textarea id="sentence" rows="3" maxlength="800" style="width:100%;font:inherit;box-sizing:border-box">alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do.</textarea></label>
+<button id="bookExample">Alice</button> <button id="mathExample">Physics</button>
+<article>
+<label>Learned merges <input id="merges" type="range" min="0" value="128"> <output id="rank"></output></label>
+<p id="counts"></p><div id="pieces" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+<p id="rule"></p>
+<details><summary>Read the tokens</summary>Zero merges gives one token per UTF-8 byte. A space appears as ␣. Hexadecimal means a token contains only part of a character. The last 64 tokens are blue. Earlier grey tokens fall outside the generation window. The slider replays the saved rules without retraining.</details>
+</article>
+<h3>Does compression improve prediction?</h3>
+<p>Both runs see 16 windows of 64 tokens per update. Compare the bits needed per byte of the same validation suffix. Lower is better. The two models see different amounts of text per update.</p>
+<label>Training updates <select id="updates"></select></label>
+<article id="scores10"></article>
+<p id="budget10"></p>
+<p>Implement <a href="practice_bpe.py">merge learning</a>, then inspect <a href="bpe.py">the codec</a>, <a href="compare_tokens.py">training</a>, <a href="generate_tokens.py">generation</a> and <a href="test_bpe.py">checks</a>. See <a href="notes.md">experiment notes</a> and <a href="https://aclanthology.org/P16-1162/">Sennrich et al., §3</a>.</p>
+</section>
+<script src="token_runs.js"></script>
+<script>
+{
+ const node=id=>document.getElementById(id)
+ const {rules,runs,train_bytes}=tokenRuns
+ const input=node('sentence'),slider=node('merges'),menu=node('updates')
+ const original=input.value
+ slider.max=rules.length
+ slider.value=rules.length
+ const dict=Array.from({length:256},(_,i)=>[i])
+ for(const [a,b] of rules) dict.push([...dict[a],...dict[b]])
+ function label10(id){
+  try{return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(new Uint8Array(dict[id])).replaceAll(' ','␣').replaceAll('\n','↵')}
+  catch{return dict[id].map(x=>'0x'+x.toString(16)).join(' ')}
+ }
+ function show10(){
+  const n=+slider.value, bytes=new TextEncoder().encode(input.value)
+  let ids=Array.from(bytes)
+  for(let r=0;r<n;r++){
+   const [a,b]=rules[r],next=[]
+   for(let i=0;i<ids.length;i++){
+    if(ids[i]===a&&ids[i+1]===b){next.push(256+r);i++}
+    else next.push(ids[i])
+   }
+   ids=next
+  }
+  node('rank').textContent=n+' / '+rules.length
+  node('counts').textContent=Array.from(input.value).length+' characters · '+bytes.length+' bytes · '+ids.length+' tokens'
+  const box=node('pieces')
+  box.replaceChildren()
+  ids.forEach((id,i)=>{
+   const el=document.createElement('span')
+   el.textContent=label10(id)
+   el.title='Token '+id
+   el.style.cssText='padding:2px 6px;border-radius:4px;background:'+(i<ids.length-64?'#ddd':'#bde3fc')
+   box.append(el)
+  })
+  node('rule').textContent=n?'Rule '+n+' in the training vocabulary · '+rules[n-1].map(label10).join(' + ')+' → '+label10(255+n):'No pairs merged yet.'
+  return ids
+ }
+ input.oninput=slider.oninput=show10
+ node('bookExample').onclick=()=>{input.value=original;show10()}
+ node('mathExample').onclick=()=>{input.value='τ_E = W / P_loss. How is energy transported across the magnetic field?';show10()}
+ runs[0].curve.forEach(([step],i)=>menu.add(new Option(step,i)))
+ menu.selectedIndex=runs[0].curve.length-1
+ function compare10(){
+  const scale=Math.max(...runs.flatMap(r=>r.curve.map(c=>c[1])))
+  node('scores10').innerHTML=runs.map((r,i)=>{
+   const bits=r.curve[menu.selectedIndex][1]
+   return '<div class="bar">'+(i?'BPE':'Char')+'<div><i style="background:'+(i?'#006d71':'#0072b2')+';width:'+100*bits/scale+'%"></i></div>'+bits.toFixed(3)+'</div>'
+  }).join('')+'<p>Validation · bits per UTF-8 byte</p>'
+ }
+ node('budget10').textContent=runs.map((r,i)=>(i?'BPE':'Character')+' · '+r.parameters.toLocaleString()+' parameters · about '+Math.round(64*train_bytes/r.tokens)+' training bytes per 64 tokens.').join(' ')
+ menu.onchange=compare10
+ show10()
+ compare10()
 }
 </script>
 <section id="papers"><small>RESEARCH MAP　 /　 NEXT EXPERIMENTS</small><h2>From words to images</h2><p>Proposed labs. Each paper opens at its source. Use the reading prompts to choose one experiment at a time.</p>

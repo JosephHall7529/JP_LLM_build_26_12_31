@@ -4,7 +4,7 @@
 body{font:16px/1.6 system-ui;color:#203040;background:#f5f7fa;margin:auto;max-width:980px;padding:4vw}header{border-bottom:3px solid #0072b2}section,nav{background:white;border:1px solid #dce3e9;border-radius:9px;padding:clamp(14px,3vw,30px);margin:18px 0}nav,aside{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:#005d91;text-underline-offset:3px}h1,h2{line-height:1.15;margin:10px 0}h1{font-size:clamp(32px,5vw,52px)}small,b{color:#006d71}small{font-weight:bold;letter-spacing:2px}select,button{padding:7px;background:white;border:1px solid #adc1d1;border-radius:5px;font:inherit}input{accent-color:#0072b2;vertical-align:middle;width:120px}article{background:#eff6fa;padding:18px;border-radius:8px;margin:15px 0}.bar{display:grid;grid-template-columns:65px 1fr 65px;align-items:center;gap:10px;font-variant-numeric:tabular-nums}.bar div{background:#dde7ee;border-radius:4px;overflow:hidden}i{display:block;height:14px;background:#0072b2}summary,button{cursor:pointer;font-weight:600}details{padding:12px 0;border-top:1px solid #dde7ee}pre{overflow:auto;background:#182e40;color:white;padding:15px}output{font-weight:bold}label{display:block}
 </style>
 <header><small>PERSONAL RESEARCH LABORATORY　 /　 01</small><h1>Building a language model</h1><p>How much of a sentence does a model need to remember?</p></header>
-<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#prose">07–09　Generate text</a><a href="#tokens">10　Tokenisation</a><a href="#rope">11　RoPE</a><a href="#sources11">Paper guide</a><a href="#papers">Further reading</a><a href="notes.md">Notebook ↗</a></nav>
+<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#prose">07–09　Generate text</a><a href="#tokens">10　Tokenisation</a><a href="#rope">11　RoPE</a><a href="#blocks">12　RMSNorm × SwiGLU</a><a href="#sources11">Paper guide</a><a href="#papers">Further reading</a><a href="notes.md">Notebook ↗</a></nav>
 <section id="lab"><small>EXPERIMENT 01　 /　 CONTEXT</small><h2>Coffee is …</h2>
 <p>Train on three copies of “plasma is hot” and one of “coffee is cold”. Predict the next word using only the last word. Then let the model see the subject. Which completion should win?</p>
 <aside><label>Prompt <select id="promptChoice"><option>coffee is</option><option>plasma is</option></select></label>
@@ -325,8 +325,121 @@ labs()
  keys11();draw11();step.onchange()
 }
 </script>
+<section id="blocks">
+<style>
+#blocks .split12{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px}
+#blocks article{margin:0;min-width:0}#blocks svg{width:100%;display:block}
+#blocks table{width:100%;text-align:right;font-variant-numeric:tabular-nums;border-spacing:4px}
+#blocks th:first-child{text-align:left}#blocks td{background:#edf3f7;padding:8px 4px}
+#blocks td.best12{background:#c9eee4;color:#075341;font-weight:bold}
+#blocks output{font-variant-numeric:tabular-nums}#blocks .note12{font-size:.89em;color:#3e586c}
+#blocks button{font-size:.9em}#blocks select{max-width:100%}
+</style>
+<small>12　 /　 FOUR DECODERS</small>
+<h2>Do two changes work better together?</h2>
+<p>Keep the vocabulary and rotary attention fixed. Change how each token is normalised and how the feed-forward layer selects features. First explore each operation using the last token of “alice was ” in block 1 of the trained RMSNorm + SwiGLU model, seed 7.</p>
+<div class="split12">
+<article>
+<b>01　Normalisation</b>
+<h3>What survives a common shift?</h3>
+<p>Shift all 64 channels by the same amount. Predict which output stays fixed.</p>
+<label>Shift <input id="offset12" type="range" min="-3" max="3" step=".1" value="0"> <output id="offsetValue12"></output></label>
+<div class="note12">One unit is one standard deviation of this token. Zero restores the original vector.</div>
+<svg id="norm12" viewBox="0 0 310 204" role="img" aria-label="LayerNorm and RMSNorm output across 64 channels"></svg>
+<div id="means12"></div>
+<p class="note12">Both curves use unit gain and zero bias to isolate the maths. LayerNorm removes the mean. RMSNorm preserves its contribution to the scale.</p>
+<button id="reset12">Reset shift</button>
+</article>
+<article>
+<b>02　Gating</b>
+<h3>Can a gate flip the sign?</h3>
+<label>Hidden unit <select id="unit12"></select></label>
+<p>Hold signal b fixed. Move the gate input a through zero and watch the product.</p>
+<label>Gate input <input id="gate12" type="range" min="-6" max="6" step="any" value="0"> <output id="gateValue12"></output></label>
+<svg id="gatePlot12" viewBox="0 0 310 156" role="img" aria-label="SiLU gate versus input with current value marked"></svg>
+<div id="product12"></div>
+<p class="note12">The dashed line is unit gain. Negative gain reverses the signal. Above one the gate amplifies it.</p>
+<button id="restore12">Restore trained value</button>
+</article>
+</div>
+<h3>Measure the interaction</h3>
+<aside><label>Initialisation <select id="seed12"><option value="all">Mean across seeds</option></select></label>
+<label>Updates <select id="step12"></select></label></aside>
+<p>Validation loss in nats per BPE token. Lower is better. The highlighted cell has the smallest loss at this step.</p>
+<table><thead><tr><th>Normalisation</th><th>GELU</th><th>SwiGLU</th></tr></thead>
+<tbody><tr><th>LayerNorm</th><td id="a12"></td><td id="c12"></td></tr>
+<tr><th>RMSNorm</th><td id="b12"></td><td id="d12"></td></tr></tbody></table>
+<article><b id="effect12"></b>
+<p id="contrast12"></p><div id="pairs12" class="note12"></div></article>
+<details><summary>How to read the four runs</summary>
+<p>Move down a column to measure the effect of replacing LayerNorm. Subtract the left column’s change from the right column’s change. A negative result means the combined loss fell below the additive prediction. A positive result means it exceeded that prediction. Compare both seeds before drawing conclusions.</p>
+<p>The same models train for 600 updates on chapters I–X. Chapters XI–XII provide validation. No timing or large-scale performance claim follows from this comparison.</p>
+</details>
+<details><summary>From the papers to the code</summary>
+<ol>
+<li><a href="https://arxiv.org/pdf/1910.07467#page=3">Zhang &amp; Sennrich, NeurIPS 2019, equations 2–4</a>. Trace the missing mean subtraction in <a href="block_ops.py">rms</a>. Which part of the plotted signal changes under a shift?</li>
+<li><a href="https://arxiv.org/pdf/2002.05202#page=2">Shazeer, 2020 preprint, equations 5–6</a>. Follow the two branches into <a href="block_ops.py">SwiGLU.forward</a>. Our layer keeps biases and rounds the hidden width to 171.</li>
+<li><a href="https://jmlr.org/papers/volume24/22-1144/22-1144.pdf#page=7">Chowdhery et al., PaLM, JMLR 2023, p. 7</a>. Trace the third projection in the code. PaLM also changes the residual path. Here we retain the same sequential blocks in every run.</li>
+<li><a href="https://arxiv.org/pdf/2302.13971#page=3">LLaMA, §2.2</a>. Identify the configuration that combines RMSNorm, SwiGLU and rotary embeddings. Which experimental controls are still missing for a claim about scaling?</li>
+</ol></details>
+<p><a href="practice_blocks.py">Practice</a> · <a href="compare_blocks.py">Train four configurations</a> · <a href="generate_blocks.py">Generate</a> · <a href="export_blocks.py">Extract activations</a> · <a href="test_factorial.py">Tests</a> · <a href="notes.md">Methods</a></p>
+</section>
+<script src="block_runs.js"></script><script src="block_probe.js"></script>
+<script>
+{
+ const $=id=>document.getElementById(id+'12')
+ const mean=x=>x.reduce((s,v)=>s+v,0)/x.length
+ const sq=x=>x*x, sign=x=>(x>=0?'+':'')+x.toFixed(5)
+ const x=blockProbe.x,sd=Math.sqrt(mean(x.map(v=>sq(v-mean(x)))))
+ function normalise(){
+  const shift=+$('offset').value,y=x.map(v=>v+shift*sd),mu=mean(y)
+  const ln=y.map(v=>(v-mu)/Math.sqrt(sd*sd+1e-5)),rms=y.map(v=>v/Math.sqrt(mean(y.map(sq))+1e-5))
+  $('offsetValue').textContent=shift.toFixed(1)+' σ'
+  const scale=77/Math.max(3,...ln.map(Math.abs),...rms.map(Math.abs))
+  $('norm').innerHTML='<path d="M5 104H305" stroke="#90a5b4"/>'+[ln,rms].map((r,i)=>{
+   const color=i?'#ac4c17':'#00679f'
+   return '<text x="'+(10+i*150)+'" y="17" font-size="13" fill="'+color+'">'+['LayerNorm','RMSNorm'][i]+'</text><polyline fill="none" stroke="'+color+'" stroke-width="1.7" '+(i?'stroke-dasharray="4 2"':'')+' points="'+r.map((v,j)=>[5+300*j/63,104-v*scale].join(',')).join(' ')+'"/>'
+  }).join('')+'<text x="155" y="199" text-anchor="middle" font-size="12">Channel 1 → 64</text>'
+  $('means').textContent='Output means · LayerNorm 0.000 · RMSNorm '+mean(rms).toFixed(3)
+ }
+ const silu=a=>a/(1+Math.exp(-a))
+ blockProbe.channels.forEach((v,i)=>$('unit').add(new Option(v.index+' · '+['negative','near zero','positive'][i],i)))
+ const bound=Math.max(4,...blockProbe.channels.map(v=>Math.ceil(Math.abs(v.a))))
+ $('gate').min=-bound
+ $('gate').max=bound
+ function showGate(){
+  const b=blockProbe.channels[$('unit').value].b,a=+$('gate').value
+  const X=t=>155+140*t/bound,Y=t=>121-92*t/bound
+  const path=Array.from({length:161},(_,i)=>{const u=(i/80-1)*bound;return X(u)+','+Y(silu(u))}).join(' ')
+  $('gateValue').textContent=a.toFixed(3)
+  $('gatePlot').innerHTML='<path d="M15 121H295 M155 12V135" stroke="#90a5b4"/><path d="M15 '+Y(1)+'H295" stroke="#7b8698" stroke-dasharray="4 3"/><polyline points="'+path+'" stroke="#007969" stroke-width="2.5" fill="none"/><circle cx="'+X(a)+'" cy="'+Y(silu(a))+'" r="5" fill="#ad4a17"/><g font-size="12"><text x="15" y="16">SiLU(a)</text><text x="12" y="149">−'+bound+'</text><text x="151" y="149">0</text><text x="281" y="149">+'+bound+'</text></g>'
+  $('product').textContent='SiLU(a) × b = '+silu(a).toFixed(3)+' × '+b.toFixed(3)+' = '+(silu(a)*b).toFixed(3)
+ }
+ function restore(){ $('gate').value=blockProbe.channels[$('unit').value].a; showGate() }
+ blockRuns.forEach(r=>$('seed').add(new Option('Seed '+r.seed,r.seed)))
+ const history12=blockRuns[0].cells[0].history
+ history12.forEach(([t],i)=>$('step').add(new Option(t,i)))
+ $('step').selectedIndex=history12.length-1
+ function results(){
+  const losses=r=>r.cells.map(c=>c.history[$('step').selectedIndex][1])
+  const selected=blockRuns.filter(r=>$('seed').value==='all'||r.seed===+$('seed').value)
+  const values=[0,1,2,3].map(i=>mean(selected.map(r=>losses(r)[i])))
+  const [a,b,c,d]=values
+  values.forEach((v,i)=>{const el=$('abcd'[i]);el.textContent=v.toFixed(5);el.className=v===Math.min(...values)?'best12':''})
+  $('effect').textContent='Interaction '+sign((d-c)-(b-a))+' nats/token'
+  $('contrast').textContent='RMSNorm changes loss by '+sign(b-a)+' with GELU and '+sign(d-c)+' with SwiGLU. Adding the two individual effects predicts '+(b+c-a).toFixed(5)+'. The combined model gives '+d.toFixed(5)+'.'
+  $('pairs').textContent=blockRuns.map(r=>{const [w,x,y,z]=losses(r);return 'Seed '+r.seed+' interaction '+sign((z-y)-(x-w))}).join(' · ')
+ }
+ $('reset').onclick=()=>{$('offset').value=0;normalise()}
+ $('restore').onclick=$('unit').onchange=restore
+ $('step').onchange=$('seed').onchange=results
+ $('gate').oninput=showGate
+ $('offset').oninput=normalise
+ normalise();restore();results()
+}
+</script>
 <section id="sources11"><small>READING GUIDE　 /　 THEORY TO CODE</small>
-<h2>Where does position enter the model?</h2>
+<p>For normalisation and gating, see <a href="#blocks">Lab 12 and its paper guide</a>.</p><h2>Where does position enter the model?</h2>
 <p>Follow the same attention score through three papers. Each link opens the relevant PDF page. Equation numbers refer to the linked versions.</p>
 <ol>
 <li><strong>Add position to a token.</strong> Vaswani et al. (NeurIPS 2017), <a href="https://arxiv.org/pdf/1706.03762#page=6">§3.5</a>. Their main model uses sinusoids. Our <a href="text_gpt.py">Decoder.forward</a> uses the learned alternative. Find where the position vector enters before the first block. Return to <a href="#decoder">the reversal experiment</a> and remove it.</li>

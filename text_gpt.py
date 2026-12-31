@@ -87,7 +87,7 @@ def loss(net,windows):
 
 @torch.no_grad()
 def evaluate(net,data):
-    # Every target after the first character is scored exactly once.
+    # Every target after the first token is scored exactly once.
     net.eval()
     n = net.context
     windows = data.unfold(0,n+1,n)
@@ -106,16 +106,25 @@ def train(steps=STEPS,save=SAVE):
     vocab,data,val = prepare(*corpus())
     data,val = data.to(dev),val.to(dev)
     net = Decoder(len(vocab),**CONFIG).to(dev)
+    history = optimise(net,data,val,steps)
+    torch.save(dict(weights=net.state_dict(),config=CONFIG,vocab=vocab,history=history,
+                    source=hashlib.sha256(BOOK.read_bytes()).hexdigest()),save)
+    return net.eval(),vocab
+
+
+def optimise(net,data,val,steps):
+    """Shared optimiser for character and byte-pair runs."""
+    dev = data.device
     opt = torch.optim.AdamW(net.parameters(),lr=.003,weight_decay=.01)
     print(dev, sum(p.numel() for p in net.parameters()),'parameters',
-          len(data),'train',len(val),'validation',len(vocab),'symbols')
+          len(data),'train',len(val),'validation',net.token.num_embeddings,'symbols')
     history = []
     rng = torch.Generator().manual_seed(23)
     for step in range(steps+1):
         if step in (0,100,300,600,1200,2400,steps):
             nll = evaluate(net,val)
             history.append((step,nll))
-            print(f'{step:5} validation {nll:.4f} nats/char, perplexity {math.exp(nll):.3f}')
+            print(f'{step:5} validation {nll:.4f} nats/token, perplexity {math.exp(nll):.3f}')
         if step == steps:
             break
         net.train()
@@ -126,9 +135,7 @@ def train(steps=STEPS,save=SAVE):
         objective.backward()
         nn.utils.clip_grad_norm_(net.parameters(),1.)
         opt.step()
-    torch.save(dict(weights=net.state_dict(),config=CONFIG,vocab=vocab,history=history,
-                    source=hashlib.sha256(BOOK.read_bytes()).hexdigest()),save)
-    return net.eval(),vocab
+    return history
 
 
 def load(path=SAVE,dev='cpu'):

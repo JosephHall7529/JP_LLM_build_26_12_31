@@ -173,3 +173,73 @@ bytes per token, these cover about 1.20 and 1.28 million target bytes
 respectively. This is an approximate exposure comparison, not a matched
 experiment. The ranking changes. How would you sample identical byte
 spans while preserving the original context length?
+
+<a id="lab-11"></a>
+## Lab 11 · How absolute rotations encode relative position
+
+**First prediction.** Two occurrences of the same words move four positions
+to the right. Hold their projected query and key fixed. Should their
+compatibility change? Distinguish renumbering from inserting four words.
+
+### Reading from the equations into the decoder
+
+1. Vaswani et al., [Attention Is All You Need](https://papers.nips.cc/paper/7181-attention-is-all-you-need),
+   NeurIPS 2017. Compare [§3.5](https://arxiv.org/pdf/1706.03762#page=6)
+   and Table 3 row E with the learned table in `Decoder.forward`.
+   Addition changes the inputs to all three projections. Trace Q, K and V.
+2. Shaw, Uszkoreit and Vaswani, [Self-Attention with Relative Position Representations](https://aclanthology.org/N18-2074/),
+   NAACL 2018. Read equations 3–4 and §3.2. Their score includes a learned
+   term for a clipped offset. Work out the indices for distances 3 and 9
+   when the clipping radius is 2. This method is a reading comparison only.
+3. Su et al., [RoFormer](https://doi.org/10.1016/j.neucom.2023.127063),
+   Neurocomputing 568 (2024), 127063. Equation numbering below follows the
+   [open manuscript, §3.2.2](https://arxiv.org/pdf/2104.09864#page=5).
+   This lab borrows the rotation and frequency schedule. Our causal Alice
+   decoder, corpus and training budget constitute a separate experiment.
+
+| Manuscript | Code in text_gpt.py | Numerical check |
+| --- | --- | --- |
+| Eq. 14 | Block.forward projects Q, K and V and calls rotate on Q and K | A future token cannot affect prefix logits |
+| Eq. 15 | rotate pairs channels 2j and 2j+1 within each head | Complex multiplication gives the same values and gradients |
+| Eq. 16 | Scaled dot product after rotation | Translating both indices preserves the dot product |
+
+### Derivation
+
+Take two adjacent coordinates and write them as a complex number.
+Multiplication by exp(i m θ) gives the pair (a cos mθ − b sin mθ,
+a sin mθ + b cos mθ). Here θ = 10000^(−2j/d), d = 16 and j runs
+from 0 to 7. The first pair turns once in about 6.28 positions.
+The last takes roughly 19,869 positions. Compare both within our 64-token window.
+
+For fixed projected vectors q and k the dot product is
+
+$$
+(R_m q)^T(R_n k)=q^T R_m^T R_n k=q^T R_{n-m} k.
+$$
+
+A common offset cancels because the transpose reverses a rotation.
+At query m = 8 and key n = 3, the relative rotation uses −5. Check the
+sign by switching the order of the vectors and reversing the displacement.
+The diagram displays one plane, then sums all eight contributions and
+divides by √16. The displayed probability also includes the other visible
+keys through the softmax denominator. Deeper layers can encode context in
+q and k. The identity alone makes no prediction about long-context quality.
+
+### Matched runs
+
+Use the Lab 10 byte stream, 128 merges and the same split. Copy all common
+parameters for each pair, initialise dropout with seed + 1000, and draw
+identical windows with seed 23. Both train for 600 updates of 16 × 64
+targets. Learned positions use 64 × 64 extra weights. The original model
+remains the default for loading older checkpoints.
+
+| Initialisation seed | Learned absolute loss | Rotary loss |
+| --- | ---: | ---: |
+| 7 | 3.2896 | 2.9364 |
+| 17 | 3.3202 | 2.9471 |
+
+Loss is mean validation negative log-likelihood in nats per BPE token.
+Both models use the same tokenisation, so this unit is comparable here.
+These are two CPU runs on one book, not a significance test. Changing the
+position mechanism also changes parameter count. No length extrapolation
+or replication of the paper's benchmark scores is claimed.

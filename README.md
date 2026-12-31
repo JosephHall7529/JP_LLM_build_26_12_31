@@ -22,6 +22,17 @@ Use one of text or cuda at a time. For a terminal check, run
 The lightweight setup skips the PyTorch tests. Use `uv add` for new dependencies
 and commit both pyproject.toml and uv.lock.
 
+## Lab 12 · Do RMSNorm and SwiGLU help each other?
+
+Open [index.HTML](index.HTML#blocks) locally, choose **12 RMSNorm × SwiGLU**
+and compare the two seeds. The saved results work offline. For Python use
+the same uv text or cuda environment as Labs 07–11.
+
+- Run [generate_blocks.py](generate_blocks.py) with the four seed 7 checkpoints in this directory. Change SEED to 17 for the second set.
+- Run [compare_blocks.py](compare_blocks.py) to train all eight models. This refreshes block_runs.js and replaces the lab12 checkpoints. Run [export_blocks.py](export_blocks.py) afterwards to refresh block_probe.js. Reload the page.
+- Implement [practice_blocks.py](practice_blocks.py). It checks your operations and their gradients, then trains with them in practice_runs/. Try the signed interaction before inspecting [the reference](block_ops.py).
+- See [the methods and papers](notes.md#lab-12) and [the offline tests](test_factorial.py). The decoder accepts independent rmsnorm and swiglu flags. Both default to false for compatibility.
+
 ## Lab 11 · Rotary position embeddings
 
 Open index.HTML locally and select **11 RoPE**. The arrow diagram and paired

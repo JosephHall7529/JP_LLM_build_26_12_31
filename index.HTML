@@ -4,7 +4,7 @@
 body{font:16px/1.6 system-ui;color:#203040;background:#f5f7fa;margin:auto;max-width:980px;padding:4vw}header{border-bottom:3px solid #0072b2}section,nav{background:white;border:1px solid #dce3e9;border-radius:9px;padding:clamp(14px,3vw,30px);margin:18px 0}nav,aside{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:#005d91;text-underline-offset:3px}h1,h2{line-height:1.15;margin:10px 0}h1{font-size:clamp(32px,5vw,52px)}small,b{color:#006d71}small{font-weight:bold;letter-spacing:2px}select,button{padding:7px;background:white;border:1px solid #adc1d1;border-radius:5px;font:inherit}input{accent-color:#0072b2;vertical-align:middle;width:120px}article{background:#eff6fa;padding:18px;border-radius:8px;margin:15px 0}.bar{display:grid;grid-template-columns:65px 1fr 65px;align-items:center;gap:10px;font-variant-numeric:tabular-nums}.bar div{background:#dde7ee;border-radius:4px;overflow:hidden}i{display:block;height:14px;background:#0072b2}summary,button{cursor:pointer;font-weight:600}details{padding:12px 0;border-top:1px solid #dde7ee}pre{overflow:auto;background:#182e40;color:white;padding:15px}output{font-weight:bold}label{display:block}
 </style>
 <header><small>PERSONAL RESEARCH LABORATORY　 /　 01</small><h1>Building a language model</h1><p>How much of a sentence does a model need to remember?</p></header>
-<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#papers">　Reading path</a><a href="notes.md">Notebook ↗</a></nav>
+<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#papers">　Reading path</a><a href="notes.md">Notebook ↗</a></nav>
 <section id="lab"><small>EXPERIMENT 01　 /　 CONTEXT</small><h2>Coffee is …</h2>
 <p>Train on three copies of “plasma is hot” and one of “coffee is cold”. Predict the next word using only the last word. Then let the model see the subject. Which completion should win?</p>
 <aside><label>Prompt <select id="promptChoice"><option>coffee is</option><option>plasma is</option></select></label>
@@ -91,6 +91,38 @@ function labs(){
  mask()
 }
 labs()
+</script>
+<section id="decoder"><small>04–06　 /　 TRAINABLE DECODER</small>
+<h2>How does the model read backwards?</h2>
+<p>Choose a held-out prompt. Before advancing, predict which input position the next letter should come from. Compare that position with the weights in each head.</p>
+<aside><label>Prompt <select id="gp"></select></label><label>Predict letter <select id="gt"><option value="0">1</option><option value="1">2</option><option value="2">3</option></select></label>
+<label><input type="checkbox" style="width:auto" id="gz"> Remove position vectors</label></aside>
+<article aria-live="polite"><b id="gresult"></b>
+<div style="overflow:auto"><table id="gw" style="width:100%;text-align:center;font-variant-numeric:tabular-nums"></table></div>
+<p id="gsummary"></p></article>
+<p>Each row shows where the last token attends. Darker cells carry more weight. The model also uses value vectors and residual connections. Removing positions changes the trained model at inference time.</p>
+<p>Run <a href="gpt.py">gpt.py</a> to train, then <a href="generate.py">generate.py</a> to try a prompt. Replace the attention kernel in <a href="practice_gpt.py">practice_gpt.py</a>.</p>
+<details><summary>Reproduce the experiment</summary>These are saved Python traces. Run <a href="export_gpt.py">export_gpt.py</a> after training and reload this page. See <a href="notes.md">loss and architecture notes</a>, <a href="test_gpt.py">checks</a> and <a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a>.</details>
+</section>
+<script src="decoder.js"></script>
+<script>
+{
+ const byId=id=>document.getElementById(id)
+ decoderRuns[0].forEach((r,i)=>byId('gp').add(new Option(r.prompt,i)))
+ function showDecoder(){
+  const runs=decoderRuns[Number(byId('gz').checked)]
+  const {prompt,steps}=runs[byId('gp').value], t=Number(byId('gt').value)
+  const prefix=prompt+steps.slice(0,t).map(s=>s.token).join('')
+  const s=steps[t]
+  byId('gresult').textContent=prefix+' → '+s.token+'   ('+(100*s.probability).toFixed(2)+'%)'
+  byId('gw').innerHTML='<tr><th>Head</th>'+[...prefix].map((x,i)=>'<th>'+x+'<sub>'+(i+1)+'</sub></th>').join('')+'</tr>'+
+    s.weights.map((row,i)=>'<tr><th>'+(i+1)+'</th>'+row.map(w=>'<td style="padding:6px;background:rgba(0,100,103,'+w+');color:'+(w>.55?'white':'#183344')+'">'+Math.round(100*w)+'%</td>').join('')+'</tr>').join('')
+  const correct=runs.filter(r=>r.steps.every((s,i)=>s.token===r.prompt[2-i])).length
+  byId('gsummary').textContent='Expected letter '+prompt[2-t]+' from position '+(3-t)+'. Complete reversals correct across the split · '+correct+' / '+runs.length
+ }
+ for(const id of ['gp','gt','gz']) byId(id).onchange=showDecoder
+ showDecoder()
+}
 </script>
 <section id="papers"><small>RESEARCH MAP　 /　 NEXT EXPERIMENTS</small><h2>From words to images</h2><p>Proposed labs. Each paper opens at its source. Use the reading prompts to choose one experiment at a time.</p>
 <div id="reading"></div></section>

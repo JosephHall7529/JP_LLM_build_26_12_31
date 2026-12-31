@@ -1,10 +1,30 @@
 # JP_LLM_build_26_12_31
 
-## Start here · Generate prose (Labs 07–09)
+## Set up with uv
 
-Use Python 3.10+ and install the extra dependencies with
-`python -m pip install -r requirements-text.txt`. Select that interpreter in VSCodium.
-Older NumPy labs work independently. Open index.HTML locally for saved examples.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) once.
+On macOS with Homebrew, run `brew install uv`. In the repository root, choose one setup.
+
+| Labs | Command |
+| --- | --- |
+| All labs, including text generation on CPU or Apple Silicon | `uv sync --locked --extra text` |
+| Labs 01–06 only, with NumPy | `uv sync --locked` |
+| All labs on Linux with a compatible NVIDIA driver and CUDA-enabled PyTorch from PyPI | `uv sync --locked --extra cuda` |
+
+The project selects Python 3.12 by default. uv creates .venv and installs the versions in uv.lock.
+In VSCodium, open the repository folder and choose **Python → Select Interpreter** from the command palette.
+Select `.venv/bin/python` on macOS or Linux, or `.venv\Scripts\python.exe` on Windows.
+Run files with the editor's **Run Python File** command. No manual activation is needed.
+
+After pulling changes, repeat your chosen sync command. A plain sync removes optional packages.
+Use one of text or cuda at a time. For a terminal check, run
+`uv run --locked --extra text python -m unittest` or use the matching extra for your setup.
+The lightweight setup skips the five PyTorch tests. Use `uv add` for new dependencies
+and commit both pyproject.toml and uv.lock.
+
+## Generate prose (Labs 07–09)
+
+Open index.HTML locally for saved examples.
 
 - **With weights** — Put alice_gpt.pt beside [generate_text.py](generate_text.py), edit PROMPT and run the file. No corpus download is needed.
 - **From scratch** — Run [text_gpt.py](text_gpt.py). The first run downloads [Project Gutenberg ebook 11](https://www.gutenberg.org/cache/epub/11/pg11.txt) as alice.txt. For offline training save that UTF-8 file here beforehand. Training replaces alice_gpt.pt after 4,000 updates. It contains inference weights, architecture, vocabulary, source digest and validation history. It does not store optimiser state.
@@ -13,7 +33,6 @@ Older NumPy labs work independently. Open index.HTML locally for saved examples.
 
 ## Train the reversal decoder (Labs 04–06)
 
-Install NumPy in your Python 3.10+ environment with `python -m pip install -r requirements.txt`.
 In VSCodium, run these as Python files. No command-line arguments are needed.
 
 1. [gpt.py](gpt.py) trains from scratch and replaces reverse_gpt.npz next to the script.
@@ -30,7 +49,7 @@ The fixed split (seed 19) uses 180 training triples and 36 held-out triples. Ini
 **Fast track** — Start with [batch backpropagation](practice_embeddings.py)
 then [causal self-attention](practice_attention.py). Lab 01 is optional.
 
-Open index.HTML locally in a browser. Use Python 3.10+ and open this folder in VSCodium.
+Open index.HTML locally in a browser. Open this folder in VSCodium.
 For Lab 01, run practice.py as a file, completing one function per pass. The first assertion fails until you implement followers.
 Use model.py and train.py for comparison after attempting the exercises.
 Run test_lab.py for reference checks. It substitutes reference functions when testing exercise design, so run practice.py separately to check your own work.
@@ -65,5 +84,5 @@ the offline page after changing training settings. The plot assumes D = 2.
 Implement the full head in practice_attention.py. Run attention.py for the
 reference probe and test_attention.py for its checks. Both labs supply the
 data handling. You can start directly with the batch update or attention.
-Run python -m unittest for all reference tests. The practice files remain
+Use the test command above for all reference tests. The practice files remain
 deliberately incomplete and can be run separately in VSCodium.

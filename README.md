@@ -22,6 +22,18 @@ Use one of text or cuda at a time. For a terminal check, run
 The lightweight setup skips the PyTorch tests. Use `uv add` for new dependencies
 and commit both pyproject.toml and uv.lock.
 
+## Lab 11 · Rotary position embeddings
+
+Open index.HTML locally and select **11 RoPE**. The arrow diagram and paired
+results use saved data. The **Paper guide** links each mechanism to a specific
+passage, a code location and a question. See [the notebook](notes.md#lab-11)
+for derivations, sources and limitations.
+
+1. Run [practice_rope.py](practice_rope.py) after implementing the rotation. It checks values and gradients before training in practice_runs/.
+2. Run [compare_positions.py](compare_positions.py) for the reference experiment. It trains four BPE models and refreshes position_runs.js. Run [export_positions.py](export_positions.py) to refresh the diagram from seed 7.
+3. Run [generate_positions.py](generate_positions.py) with the two seed 7 checkpoints beside it. Edit SEED or PROMPT to compare samples.
+4. See [the decoder](text_gpt.py), [the checks](test_rope.py) and [the published RoFormer paper](https://doi.org/10.1016/j.neucom.2023.127063).
+
 ## Lab 10 · Does a shorter sequence make prediction easier?
 
 Open [index.HTML](index.HTML#tokens) locally. The saved training curves and merge

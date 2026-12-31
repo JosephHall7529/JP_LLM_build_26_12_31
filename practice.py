@@ -1,4 +1,6 @@
 """Run after each exercise. Replace each pass with your implementation."""
+# Fast track: open practice_embeddings.py for full-batch backpropagation,
+# then practice_attention.py for causal self-attention. Both run independently.
 # Only standard-library tools are needed. exp and log implement the
 # mathematical functions e^x and ln(x); isclose compares floating-point
 # results approximately. Counter stores integer frequencies by key.

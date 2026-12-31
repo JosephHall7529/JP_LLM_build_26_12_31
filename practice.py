@@ -1,4 +1,5 @@
 """Run after each exercise. Replace each pass with your implementation."""
+# Lab 12: implement RMSNorm, SwiGLU and their signed interaction in practice_blocks.py.
 # Lab 11: derive RoFormer equations 14–16 and implement them in practice_rope.py.
 # Lab 10: implement the BPE learner in practice_bpe.py and train both tokenisations.
 # For natural language, run generate_text.py with trained weights and open practice_text.py.

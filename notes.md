@@ -98,3 +98,35 @@ which feature caused the prediction. Values and residual paths also matter.
 Read [Vaswani et al., §§3.1–3.5](https://arxiv.org/abs/1706.03762).
 Compare the original decoder with this pre-norm, decoder-only variant.
 For the optimiser see [Kingma and Ba, Algorithm 1](https://arxiv.org/abs/1412.6980).
+
+## Labs 07–09 · Predicting prose
+
+**07. Corpus.** Lewis Carroll, [Alice’s Adventures in Wonderland](https://www.gutenberg.org/ebooks/11).
+The reference UTF-8 download has SHA-256
+`01b38ea4c710a84bc18d0bd41271a5a1a92b94e97b2812f4dece97d4a694725e`.
+The online edition can change. Strip front and back matter, lowercase,
+collapse whitespace and split before chapter XI. Learn the alphabet on
+chapters I–X only. Hold XI–XII for validation. Unknown characters map
+to ID zero. Each input of 64 characters predicts the next 64 shifted by one.
+
+**08. Model.** Learn absolute positions and character embeddings of width
+64. Apply two pre-norm blocks with four causal heads each, GELU, 256 hidden
+units and dropout 0.1. Compare Block.forward with the manual gradients in
+gpt.py. The head operation is now batched and PyTorch computes gradients.
+See [Vaswani et al., §3.2](https://arxiv.org/abs/1706.03762).
+Local CPU-scale settings use seed 7, window seed 23, AdamW at 0.003,
+weight decay 0.01, gradient norm limit 1 and 16 windows per update.
+Training selects CUDA, then MPS, then CPU. Results can vary by device.
+
+Validation resets the context at each 64-target boundary, scoring every
+character after the first exactly once. Perplexity is exp(mean negative
+log probability). Compare runs only with the same alphabet and boundaries.
+Validation is inspected repeatedly. It is not an independent final test.
+
+**09. Sampling.** Holding the prompt and seed fixed, when does the model
+begin repeating itself? When do words break apart? For each character,
+divide logits by temperature, apply top-k, normalise and keep the shortest
+descending prefix covering mass p. Renormalise and sample. The next step
+sees the last 64 characters including that draw. The same seed controls
+randomness but different draws rapidly lead to different contexts.
+Read [Holtzman et al., §3](https://arxiv.org/abs/1904.09751).

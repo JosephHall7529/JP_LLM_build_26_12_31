@@ -1,4 +1,5 @@
 """Run after each exercise. Replace each pass with your implementation."""
+# For natural language, run generate_text.py with trained weights and open practice_text.py.
 # For the trainable transformer, run gpt.py and then open practice_gpt.py.
 # Fast track: open practice_embeddings.py for full-batch backpropagation,
 # then practice_attention.py for causal self-attention. Both run independently.

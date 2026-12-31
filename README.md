@@ -1,5 +1,21 @@
 # JP_LLM_build_26_12_31
 
+## Start here · Train the decoder
+
+Install NumPy in your Python 3.10+ environment with `python -m pip install -r requirements.txt`.
+In VSCodium, run these as Python files. No command-line arguments are needed.
+
+1. [gpt.py](gpt.py) trains from scratch and replaces reverse_gpt.npz next to the script.
+2. [generate.py](generate.py) loads those weights. Edit PROMPT to any three letters from abcdef followed by |.
+3. [practice_gpt.py](practice_gpt.py) plugs your own multi-head attention and backward pass into the same model. It checks all parameter gradients and trains in memory, leaving the saved model intact.
+4. [export_gpt.py](export_gpt.py) refreshes decoder.js from the checkpoint. Open index.HTML locally to inspect per-head predictions. A default trace is included.
+5. [test_gpt.py](test_gpt.py) checks prefix causality, gradients, position removal, training, checkpoint reload and the exercise interface.
+
+This is a small character language model for a controlled task. It has a single pre-norm decoder block, three attention heads, width 24, a 96-unit ReLU layer, learned absolute positions and a six-token context. All seven parameter arrays are trained from scratch. No pretrained weights. The local checkpoint stores inference weights only.
+
+The fixed split (seed 19) uses 180 training triples and 36 held-out triples. Initialisation uses seed 7 and minibatch sampling uses seed 23. Adam runs 250 updates with batches of 32 and learning rate 0.005. See [the experiment notes](notes.md) for what the loss measures.
+
+## Earlier experiments
 **Fast track** — Start with [batch backpropagation](practice_embeddings.py)
 then [causal self-attention](practice_attention.py). Lab 01 is optional.
 
@@ -12,7 +28,7 @@ For Lab 01 the vocabulary comes from TRAIN. Keep the same five words for compari
 The browser reproduces the default data independently. Edits to Python do not update it.
 The sample is deliberately tiny. Generation stops at an unknown context or after five new words.
 The direct model uses counts. The trainable model optimises five logits for one context, equivalent to one row of a one-hot linear classifier.
-There is no transformer yet.
+The full decoder is in gpt.py.
 
 ## Working agreement
 
@@ -25,7 +41,7 @@ For borrowed settings record the exact upstream revision, licence, original scal
 Open index.HTML at experiment 02. Try practice_embeddings.py first, then
 run embeddings.py and compare with notes.md. Run test_embeddings.py for
 reference checks, including finite differences. Run practice_embeddings.py
-directly to check your own answers. All scripts use the standard library.
+directly to check your own answers. Labs 01–03 use only the standard library.
 
 The default run uses seed 7, 120 full-batch updates, learning rate 0.5 and
 two coordinates per word. The six training and two held-out triples are

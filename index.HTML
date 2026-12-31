@@ -4,7 +4,7 @@
 body{font:16px/1.6 system-ui;color:#203040;background:#f5f7fa;margin:auto;max-width:980px;padding:4vw}header{border-bottom:3px solid #0072b2}section,nav{background:white;border:1px solid #dce3e9;border-radius:9px;padding:clamp(14px,3vw,30px);margin:18px 0}nav,aside{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:#005d91;text-underline-offset:3px}h1,h2{line-height:1.15;margin:10px 0}h1{font-size:clamp(32px,5vw,52px)}small,b{color:#006d71}small{font-weight:bold;letter-spacing:2px}select,button{padding:7px;background:white;border:1px solid #adc1d1;border-radius:5px;font:inherit}input{accent-color:#0072b2;vertical-align:middle;width:120px}article{background:#eff6fa;padding:18px;border-radius:8px;margin:15px 0}.bar{display:grid;grid-template-columns:65px 1fr 65px;align-items:center;gap:10px;font-variant-numeric:tabular-nums}.bar div{background:#dde7ee;border-radius:4px;overflow:hidden}i{display:block;height:14px;background:#0072b2}summary,button{cursor:pointer;font-weight:600}details{padding:12px 0;border-top:1px solid #dde7ee}pre{overflow:auto;background:#182e40;color:white;padding:15px}output{font-weight:bold}label{display:block}
 </style>
 <header><small>PERSONAL RESEARCH LABORATORY　 /　 01</small><h1>Building a language model</h1><p>How much of a sentence does a model need to remember?</p></header>
-<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#papers">　Reading path</a><a href="notes.md">Notebook ↗</a></nav>
+<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#prose">07–09　Generate text</a><a href="#papers">　Reading path</a><a href="notes.md">Notebook ↗</a></nav>
 <section id="lab"><small>EXPERIMENT 01　 /　 CONTEXT</small><h2>Coffee is …</h2>
 <p>Train on three copies of “plasma is hot” and one of “coffee is cold”. Predict the next word using only the last word. Then let the model see the subject. Which completion should win?</p>
 <aside><label>Prompt <select id="promptChoice"><option>coffee is</option><option>plasma is</option></select></label>
@@ -122,6 +122,51 @@ labs()
  }
  for(const id of ['gp','gt','gz']) byId(id).onchange=showDecoder
  showDecoder()
+}
+</script>
+<section id="prose"><small>07–09　 /　 CHARACTER LANGUAGE MODEL</small>
+<h2>How much choice does Alice have?</h2>
+<p>Choose a prefix. Predict the next character, then change the sampling rule. The weights stay fixed. Only the way we draw from the distribution changes.</p>
+<aside><label>Prompt <select id="pref"></select></label><label>Sampling <select id="policy"></select></label></aside>
+<article><b id="setting"></b><div id="letters"></div><p id="mass"></p>
+<small>140 GENERATED CHARACTERS　 /　 SEED 11</small><p style="overflow-wrap:anywhere;white-space:pre-wrap"><strong id="start"></strong><span id="story"></span></p></article>
+<details><summary>What changed?</summary>Temperature 1 preserves the original probabilities over known symbols. Below 1 the favourites gain weight. Above 1 rarer characters gain weight. Greedy takes the most likely character. Top 5 restricts the choice to five. Nucleus keeps just enough characters to cover 90% of the probability. Look for repetitions and invented words.</details>
+<details><summary>Did it learn unseen prose?</summary><p>Chapters I–X train the model. Chapters XI–XII measure how much probability it assigns to the actual next character. Lower perplexity means less uncertainty on average. It does not measure story quality.</p><div id="curve"></div></details>
+<p>Run <a href="text_gpt.py">training</a> or load a checkpoint in <a href="generate_text.py">generation</a>. Implement <a href="practice_text.py">your sampling policy</a>. See <a href="notes.md">notes</a>, <a href="test_text.py">tests</a> and <a href="https://arxiv.org/abs/1904.09751">Holtzman et al.</a></p>
+<p>These are saved examples. Run <a href="export_text.py">export_text.py</a> after retraining to refresh them.</p></section>
+<script src="prose.js"></script>
+<script>
+{
+ const ui=id=>document.getElementById(id)
+ prose.examples.forEach((e,i)=>ui('pref').add(new Option(e.prompt,i)))
+ prose.examples[0].samples.forEach((s,i)=>ui('policy').add(new Option(s.label,i)))
+ ui('policy').value='2'
+ function displayText(){
+  const e=prose.examples[ui('pref').value], s=e.samples[ui('policy').value]
+  const ranked=e.logits.map((x,i)=>[prose.vocab[i],x]).sort((a,b)=>b[1]-a[1])
+  const weights=ranked.slice(0,s.k||ranked.length).map(([c,x])=>[c,Math.exp((x-ranked[0][1])/s.t)])
+  const total=weights.reduce((a,r)=>a+r[1],0)
+  let sum=0,n=0
+  while(n<weights.length && (s.p===1 || sum<s.p*total)) sum+=weights[n++][1]
+  ui('setting').textContent='Temperature '+s.t+' · '+n+' possible next '+(n===1?'character':'characters')
+  ui('letters').replaceChildren()
+  weights.slice(0,Math.min(n,6)).forEach(([c,w])=>{
+   const row=document.createElement('div')
+   row.className='bar'
+   row.innerHTML='<span></span><div><i></i></div><span></span>'
+   row.firstChild.textContent=c===' '?'space':c
+   row.querySelector('i').style.width=100*w/sum+'%'
+   row.lastChild.textContent=(100*w/sum).toFixed(1)+'%'
+   ui('letters').append(row)
+  })
+  ui('mass').textContent=n>6?'Six most likely characters shown.':'All retained characters shown.'
+  ui('start').textContent=e.prompt
+  ui('story').textContent=s.text.slice(e.prompt.length)
+ }
+ ui('curve').innerHTML=prose.history.map(([step,loss])=>'<div class="bar">'+step+'<div><i style="width:'+100*Math.exp(loss-prose.history[0][1])+'%"></i></div>'+Math.exp(loss).toFixed(2)+'</div>').join('')
+ ui('curve').insertAdjacentHTML('beforebegin','<b>Training step · validation perplexity</b>')
+ ui('policy').onchange=ui('pref').onchange=displayText
+ displayText()
 }
 </script>
 <section id="papers"><small>RESEARCH MAP　 /　 NEXT EXPERIMENTS</small><h2>From words to images</h2><p>Proposed labs. Each paper opens at its source. Use the reading prompts to choose one experiment at a time.</p>

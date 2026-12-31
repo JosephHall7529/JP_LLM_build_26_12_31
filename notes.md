@@ -65,3 +65,36 @@ The output at “is” is a vector, not a next-word probability. Nothing here
 trains attention projections. Without position information the final row
 cannot distinguish permutations of earlier tokens. Swap the first two
 words and check this experimentally. How would a positional signal help?
+
+## Labs 04–06 · A decoder that learns order
+
+Before training, compare abc| and cba|. Both contain the same symbols.
+At the separator a single attention layer without positions sees the same
+multiset of keys and values. How could it choose different first answers?
+
+- **04** · Add learned position vectors to token embeddings. Project to
+  Q, K and V and split each 24-vector into three 8-dimensional heads.
+  Derive the gradient of one head in practice_gpt.py. The attention
+  map shows only the final query row for each generation step.
+- **05** · Trace both residual paths through forward() and objective().
+  For X of shape (batch, time, 24), R = X + MHA(LN(X)) and
+  H = R + ReLU(LN(R) U) D. Each token is normalised independently.
+  Why does the gradient of a residual sum include an identity term?
+- **06** · Feed dac|ca as input and ac|cad as targets. Each position
+  predicts the following character. Generation starts at dac| and feeds
+  back only its own guesses. A single wrong letter fails exact match.
+
+The first two predictions involve unknown prompt letters. Under independent
+uniform sampling they alone contribute 2 ln(6) / 6 ≈ 0.597 nats per target
+in expectation. This is a scale for interpreting the loss, not a strict
+bound on a finite training split. The separator and reversed suffix are
+deterministic. Compare mean loss with full-suffix accuracy.
+
+Zeroing positions after training is an intervention on the same weights.
+It tests reliance on positions. A separately trained control would answer
+a different question. A high attention weight alone does not establish
+which feature caused the prediction. Values and residual paths also matter.
+
+Read [Vaswani et al., §§3.1–3.5](https://arxiv.org/abs/1706.03762).
+Compare the original decoder with this pre-norm, decoder-only variant.
+For the optimiser see [Kingma and Ba, Algorithm 1](https://arxiv.org/abs/1412.6980).

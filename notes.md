@@ -305,3 +305,101 @@ was smaller than the sum of the individual gains. The two interactions
 were +0.01383 and +0.02464. These are descriptive estimates on two seeds
 of one small corpus. A useful follow-up would repeat the comparison across
 more seeds and learning rates with a separate final evaluation corpus.
+
+<a id="lab-13-14"></a>
+## Labs 13–14 · A larger decoder trained from scratch
+
+### Published basis
+
+Eldan and Li, [TinyStories (2023), arXiv:2305.07759](https://arxiv.org/abs/2305.07759).
+Read the data generation and model experiments, then compare their scale with
+our bounded sample. Their goal is coherent simple English using a restricted
+domain. We use the original GPT-3.5/GPT-4 synthetic stories, with no imported weights.
+The [dataset revision](https://huggingface.co/datasets/roneneldan/TinyStories/tree/f54c09fd23315a6f9c86f9dc80f725de7d8f9c64)
+reports CDLA-Sharing-1.0; provenance and license accompany the local data.
+The contiguous prefixes are a reproducible convenience, not a random subset.
+
+Public architecture reference: [TinyStories-8M config at 8612e3b](https://huggingface.co/roneneldan/TinyStories-8M/blob/8612e3b15c66ffa94eaa6ee0de5c96edd2d630af/config.json).
+GPT-Neo uses width 256, eight layers, 16 heads, alternating global and
+local (256) attention, maximum positions 2048, vocab 50,257, zero dropout,
+GELU and initializer standard deviation 0.02. The configuration is a reference
+only; we do not download its model weights or assert its optimiser settings.
+
+Training reference: [nanoGPT Shakespeare configuration at 3adf61e](https://github.com/karpathy/nanoGPT/blob/3adf61e154c3fe3fca428ad6bc3818b27a3b8291/config/train_shakespeare_char.py)
+(MIT license; numerical hyperparameters adapted, no code copied). The public
+configuration specifies six blocks, six heads, width 384, context 256,
+batch 64, dropout 0.2, peak learning rate 1e-3, minimum 1e-4, beta2 0.99,
+100 warmup updates and 5,000 total updates. Compare these with the local choices.
+
+| Setting | Published reference | Local |
+|---|---|---|
+| Width | 256 (TinyStories) | 256 |
+| Blocks | 6 (nanoGPT) | 6 |
+| Heads | 6 (nanoGPT) | 4 (64 channels/head) |
+| Context | 256 (nanoGPT) | 256 |
+| Vocabulary | 50,257 (TinyStories) | 4,096 trained byte-level BPE |
+| Dropout | 0 (TinyStories) | 0 |
+| FFN / position | GELU / GPT-Neo absolute | SwiGLU / RoPE, LayerNorm |
+| Initialisation | 0.02 (TinyStories) | normal std 0.02; norm gain 1, bias 0 |
+| Batch | 64 (nanoGPT) | 4 microbatch × 2 accumulation |
+| AdamW | beta2 0.99 (nanoGPT) | betas 0.9, 0.99; decay 0.1 on matrices |
+| Learning rate | 1e-3 to 1e-4, 100 warmup, 5,000 total | same |
+| Gradient clipping | local choice | norm 1 |
+
+Tie the token embedding to the output matrix. This saves 1,048,576
+weights. The unique parameter count is 5,795,332. RoPE and SwiGLU reuse
+our Lab 11–12 implementations; we keep LayerNorm as our previous small
+experiment favoured it. No weight tensor originates from an external model.
+
+### Data and measurements
+
+Bounded download 8 MiB from TinyStories-train.txt and 512 KiB from
+TinyStories-valid.txt. Cut at the last complete end-of-text marker, strip
+outer whitespace, retain original case, deduplicate exact stories and
+remove exact validation duplicates found in training. Train the byte-level
+BPE on training only. An explicit EOS separates documents; packed windows
+may attend across EOS, as in continuous language modelling. Data hashes,
+split sizes and source revision are stored in manifest.json. The validation
+metric is an estimate on eight deterministic batches sampled with replacement
+from the independent validation prefix, scored in nats/token. It is not a
+full validation pass or a measure of story quality.
+
+A training update sees 4 × 2 × 256 = 2,048 target tokens. Gradient accumulation
+averages two microbatch losses before clipping and stepping AdamW. Check
+that it matches a larger batch when dropout is disabled. Learn the cosine
+schedule from the reference config and implement it in practice_stories.py.
+Resume stores weights, optimiser moments, absolute update, sampled-window
+RNG, relevant device RNG, config, data and schedule identities, and history.
+Checkpoint writes use a temporary file followed by atomic replacement.
+The default run time is a soft session limit checked between updates.
+Changing device type requires a fresh run; exact numerical reproducibility
+on the same device is still subject to hardware and PyTorch version.
+
+The benchmark measures four complete training updates after one warm-up,
+including data transfer and gradient accumulation. It excludes validation,
+checkpoint writing and model construction. Estimate wall time from measured
+tokens/s rather than advertised floating-point throughput.
+
+For novelty we count distinct whitespace-separated five-word sequences in a
+continuation absent from the bounded training sample. This is a limited
+lexical diagnostic: malformed or random text can also be novel, and we
+have not audited overlap with the entire upstream dataset.
+
+### Measured pilot (2027-01-01)
+
+CPU, PyTorch 2.16.0+cpu, four threads. Benchmark four updates after warmup:
+3,129 target tokens/s (2.618 s measured). The initial separate benchmark
+measured 2,393 target tokens/s. The variation motivates measuring again
+on the local machine. The three-minute training session completed 335
+updates (686,080 sampled targets). Validation loss fell from 8.35086 to
+3.52356 nats/token (perplexity about 33.9). Corpus size 2,070,559 training
+tokens from 9,562 stories; validation 128,610 tokens from 640 stories.
+The 5,000-update schedule remains intact. At the second measured throughput,
+the 10.24M-target schedule takes approximately 55 minutes excluding overhead
+on this CPU, with no promise of coherent stories at that budget.
+
+For the rabbit-on-the-moon prompt, 58 of 67 distinct five-word continuation
+sequences were absent from the sample. The model produced readable local
+phrases but drifted to other characters and an unrelated park. The result
+does not establish compositional generalisation or independence from
+memorisation. See the other two actual sampled outputs in index.HTML.

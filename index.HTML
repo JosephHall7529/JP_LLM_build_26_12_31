@@ -4,7 +4,7 @@
 body{font:16px/1.6 system-ui;color:#203040;background:#f5f7fa;margin:auto;max-width:980px;padding:4vw}header{border-bottom:3px solid #0072b2}section,nav{background:white;border:1px solid #dce3e9;border-radius:9px;padding:clamp(14px,3vw,30px);margin:18px 0}nav,aside{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:#005d91;text-underline-offset:3px}h1,h2{line-height:1.15;margin:10px 0}h1{font-size:clamp(32px,5vw,52px)}small,b{color:#006d71}small{font-weight:bold;letter-spacing:2px}select,button{padding:7px;background:white;border:1px solid #adc1d1;border-radius:5px;font:inherit}input{accent-color:#0072b2;vertical-align:middle;width:120px}article{background:#eff6fa;padding:18px;border-radius:8px;margin:15px 0}.bar{display:grid;grid-template-columns:65px 1fr 65px;align-items:center;gap:10px;font-variant-numeric:tabular-nums}.bar div{background:#dde7ee;border-radius:4px;overflow:hidden}i{display:block;height:14px;background:#0072b2}summary,button{cursor:pointer;font-weight:600}details{padding:12px 0;border-top:1px solid #dde7ee}pre{overflow:auto;background:#182e40;color:white;padding:15px}output{font-weight:bold}label{display:block}
 </style>
 <header><small>PERSONAL RESEARCH LABORATORY　 /　 01</small><h1>Building a language model</h1><p>How much of a sentence does a model need to remember?</p></header>
-<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#prose">07–09　Generate text</a><a href="#tokens">10　Tokenisation</a><a href="#rope">11　RoPE</a><a href="#blocks">12　RMSNorm × SwiGLU</a><a href="#sources11">Paper guide</a><a href="#papers">Further reading</a><a href="notes.md">Notebook ↗</a></nav>
+<nav><a href="#lab">01　Predict</a><a href="#code">01　Practice</a><a href="#vectors">02　Embeddings</a><a href="#mask">03　Attention</a><a href="#decoder">04–06　Train GPT</a><a href="#prose">07–09　Generate text</a><a href="#tokens">10　Tokenisation</a><a href="#rope">11　RoPE</a><a href="#blocks">12　RMSNorm × SwiGLU</a><a href="#stories">13–14　TinyStories</a><a href="#sources11">Paper guide</a><a href="#papers">Further reading</a><a href="notes.md">Notebook ↗</a></nav>
 <section id="lab"><small>EXPERIMENT 01　 /　 CONTEXT</small><h2>Coffee is …</h2>
 <p>Train on three copies of “plasma is hot” and one of “coffee is cold”. Predict the next word using only the last word. Then let the model see the subject. Which completion should win?</p>
 <aside><label>Prompt <select id="promptChoice"><option>coffee is</option><option>plasma is</option></select></label>
@@ -436,6 +436,57 @@ labs()
  $('gate').oninput=showGate
  $('offset').oninput=normalise
  normalise();restore();results()
+}
+</script>
+<section id="stories">
+<small>13–14　 /　 TINYSTORIES</small>
+<h2>Can a 5.8M-parameter model learn to tell stories?</h2>
+<p>Our earlier corpus contained one book. This experiment uses thousands of synthetic children's stories, a learned byte-level vocabulary, and a larger decoder trained from random initial weights. Read the <a href="https://arxiv.org/abs/2305.07759">TinyStories paper</a> and compare its scale with the pilot below.</p>
+<article>
+<div id="storyStats"></div>
+<h3>Validation learning curve</h3>
+<svg id="storyCurve" viewBox="0 0 640 255" role="img" aria-label="Measured held-out sample loss across training updates" style="width:100%;display:block"></svg>
+<p id="storyFinal"></p>
+<label>Training token budget <input id="storyBudget" type="range" min="1" max="100" step="1" value="10"> <output id="storyBudgetLabel"></output></label>
+<p id="storyETA"></p><p style="font-size:.9em">Estimated from the measured CPU benchmark, excluding validation and checkpoint writes. Your computer may differ.</p>
+</article>
+<h3>What has the pilot actually learned?</h3>
+<label>Prompt <select id="storyPrompt" style="max-width:100%"></select></label>
+<article><strong id="storyPrefix"></strong><span id="storyText"></span><p id="storyNovelty"></p></article>
+<p>The continuation is saved from the actual pilot. Novel word combinations can also be gibberish. Inspect spelling, syntax and narrative consistency before calling it generalisation.</p>
+<details><summary>Public configuration and training mathematics</summary>
+<p><a href="https://huggingface.co/roneneldan/TinyStories-8M/blob/8612e3b15c66ffa94eaa6ee0de5c96edd2d630af/config.json">TinyStories-8M configuration</a> provides the width and initialization reference. <a href="https://github.com/karpathy/nanoGPT/blob/3adf61e154c3fe3fca428ad6bc3818b27a3b8291/config/train_shakespeare_char.py">nanoGPT's Shakespeare configuration</a> provides context, blocks and schedule. Our model has six RoPE blocks, four heads, SwiGLU, LayerNorm and tied embeddings. No pretrained weights.</p>
+<p>The optimizer receives the mean gradient across two equal microbatches. Compute a separate backward pass for each, divide by two, then apply one AdamW update. See <a href="practice_stories.py">the practice file</a> to implement this and the warmup/cosine schedule. <a href="notes.md#lab-13-14">Full comparison and methods</a>.</p></details>
+<p><a href="story_data.py">Data preparation</a> · <a href="story_train.py">Train / resume</a> · <a href="story_generate.py">Generate</a> · <a href="story_export.py">Refresh this view</a> · <a href="test_stories.py">Tests</a></p>
+</section>
+<script src="story_results.js"></script>
+<script>
+{
+ const $=id=>document.getElementById(id)
+ const {data,benchmark,history,examples}=storyResults
+ const first=history[0],last=history.at(-1),fmt=n=>n.toLocaleString('en-US')
+ $('storyStats').textContent=fmt(benchmark.parameters)+' parameters · '+fmt(data.splits.train.stories)+' train stories · '+fmt(data.splits.valid.stories)+' validation stories · '+fmt(data.vocab)+' tokens in vocabulary'
+ const min=0,max=Math.ceil(Math.max(...history.map(r=>r.validation))),x=t=>52+568*t/Math.max(1,last.step),y=l=>211-190*l/max
+ let ticks=''
+ for(let i=0;i<=max;i+=2) ticks+='<path d="M52 '+y(i)+'H620" stroke="#d3dfe7"/><text x="44" y="'+(y(i)+4)+'" text-anchor="end">'+i+'</text>'
+ const points=history.map(r=>x(r.step)+','+y(r.validation)).join(' ')
+ $('storyCurve').innerHTML='<g font-size="12" fill="#203040">'+ticks+'<text x="52" y="12">Validation NLL · nats/token</text><polyline fill="none" stroke="#007969" stroke-width="2.5" points="'+points+'"/>'+history.map(r=>'<circle cx="'+x(r.step)+'" cy="'+y(r.validation)+'" r="3" fill="#007969"><title>Step '+r.step+' · '+r.validation.toFixed(3)+'</title></circle>').join('')+'<text x="52" y="232">0</text><text x="620" y="232" text-anchor="end">'+last.step+' updates</text></g>'
+ $('storyFinal').textContent='Loss '+first.validation.toFixed(3)+' → '+last.validation.toFixed(3)+' nats/token · '+fmt(last.tokens)+' training targets processed.'
+ function budget(){
+  const n=+$('storyBudget').value*1e6
+  $('storyBudgetLabel').textContent=fmt(n)+' tokens'
+  $('storyETA').textContent='About '+(n/benchmark.tokens_per_second/3600).toFixed(2)+' hours at '+Math.round(benchmark.tokens_per_second)+' tokens/s (measured on '+benchmark.device+').'
+ }
+ examples.forEach((v,i)=>$('storyPrompt').add(new Option(v.prompt,i)))
+ function sample(){
+  const v=examples[+$('storyPrompt').value],o=v.overlap
+  $('storyPrefix').textContent=v.prompt
+  $('storyText').textContent=v.continuation
+  $('storyNovelty').textContent=o.novel+' of '+o.distinct+' distinct five-word sequences absent from our training sample.'
+ }
+ $('storyPrompt').onchange=sample
+ $('storyBudget').oninput=budget
+ budget();sample()
 }
 </script>
 <section id="sources11"><small>READING GUIDE　 /　 THEORY TO CODE</small>

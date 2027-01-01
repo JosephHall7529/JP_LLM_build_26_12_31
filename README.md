@@ -22,6 +22,32 @@ Use one of text or cuda at a time. For a terminal check, run
 The lightweight setup skips the PyTorch tests. Use `uv add` for new dependencies
 and commit both pyproject.toml and uv.lock.
 
+## Labs 13–14 · Train a TinyStories GPT
+
+Use `uv sync --locked --extra text --extra stories` (or replace text with cuda).
+Select the same .venv interpreter in VSCodium. No pretrained weights are loaded.
+
+- **Resume the pilot:** extract the supplied Lab13_14_pilot.zip in the repository root.
+  It contains story_data/ and story_run/, stopped at update 335. Set DEVICE = 'cpu' in story_train.py to
+  resume the CPU run, or use a new run directory for a fresh accelerator run.
+  Running story_train.py benchmarks first, then continues the checkpoint for
+  SESSION_SECONDS (default 180). The optimiser schedule and sampled-window stream
+  continue at the saved update. Do not mix the pilot tokenizer with another run.
+- **Fresh training:** run [story_data.py](story_data.py) to fetch bounded prefixes
+  from the pinned TinyStories train and validation files. This fits the tokenizer
+  and packs tokens into arrays. Run [story_train.py](story_train.py) to benchmark
+  and train. Use a fresh run directory if changing data or configuration.
+- **Generate:** edit PROMPT in [story_generate.py](story_generate.py) and run it.
+  The terminal shows the continuation and the novel five-word-gram count relative
+  to our training sample. [story_export.py](story_export.py) refreshes Lab 13–14
+  in index.HTML using the trained checkpoint.
+- **Practice:** [practice_stories.py](practice_stories.py) implements cosine
+  scheduling and gradient accumulation. Both enter the actual GPT training loop,
+  with independent checkpoints. [test_stories.py](test_stories.py) checks data,
+  resume equivalence, causality and parameter count.
+
+The original 12 labs and uv extras remain independent. See
+[the detailed methods and upstream settings](notes.md#lab-13-14).
 ## Lab 12 · Do RMSNorm and SwiGLU help each other?
 
 Open [index.HTML](index.HTML#blocks) locally, choose **12 RMSNorm × SwiGLU**

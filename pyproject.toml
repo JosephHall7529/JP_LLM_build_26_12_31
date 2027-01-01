@@ -7,6 +7,9 @@ dependencies = ["numpy>=1.24"]
 [project.optional-dependencies]
 text = ["torch>=2.6"]
 cuda = ["torch>=2.6"]
+stories = [
+    "tokenizers>=0.21,<1",
+]
 
 [tool.uv]
 package = false

@@ -1,4 +1,5 @@
 """Run after each exercise. Replace each pass with your implementation."""
+# Labs 13–14: practice_stories.py implements the learning schedule and accumulated gradient.
 # Lab 12: implement RMSNorm, SwiGLU and their signed interaction in practice_blocks.py.
 # Lab 11: derive RoFormer equations 14–16 and implement them in practice_rope.py.
 # Lab 10: implement the BPE learner in practice_bpe.py and train both tokenisations.
